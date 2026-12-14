@@ -48,7 +48,7 @@ nav.tabs button.on{color:var(--y);background:var(--ysoft)}
 label.f{display:block;font-size:13px;font-weight:600;color:var(--mute);margin:12px 0 5px}
 input[type=text],input[type=email],input[type=number],input[type=search],input:not([type]),select,textarea{width:100%;border:1px solid var(--line);border-radius:11px;padding:10px 12px;background:var(--bg);outline:none;min-height:44px;transition:border-color .15s,box-shadow .15s}
 input:focus,select:focus,textarea:focus{border-color:var(--y);box-shadow:0 0 0 3px var(--ysoft)}
-textarea{min-height:88px;resize:vertical}
+textarea{min-height:88px;resize:none;overflow:hidden;field-sizing:content}
 .big{font-family:var(--serif);font-size:20px;line-height:1.35}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid transparent;border-radius:12px;padding:10px 16px;font-weight:600;background:var(--y);color:var(--yink);min-height:46px;cursor:pointer;transition:transform .12s,filter .15s,background .2s}
 .btn:active{transform:scale(.98)}
@@ -117,6 +117,8 @@ textarea{min-height:88px;resize:vertical}
 @keyframes fadeBg{from{background:rgba(20,20,18,0)}}
 .sheet>.panel{background:var(--bg);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:10px 16px calc(22px + env(safe-area-inset-bottom));animation:up .32s var(--ease);box-shadow:var(--sh2)}
 .sheet>.panel::before{content:"";display:block;width:38px;height:5px;border-radius:5px;background:var(--line2);margin:0 auto 10px}
+.sheet>.panel.drag{transition:none!important;animation:none}
+.sheet>.panel{transition:transform .25s var(--ease);touch-action:pan-y}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
 .sheet h2{font-size:19px;font-weight:600;letter-spacing:-.01em;margin:4px 0 12px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:14px}
@@ -362,6 +364,7 @@ function render() {
   const v = document.createElement("div"); v.className = "view";
   main.replaceChildren(v);
   if (S.tab === "sammeln") renderCollect(v); else if (S.tab === "lernen") renderLearn(v); else renderLibrary(v);
+  autosize(v);
 }
 // Nach Hintergrund-Änderungen (z. B. Audio fertig) nur Anzeigen auffrischen, keine Eingaben stören.
 function softRefresh() {
@@ -372,9 +375,38 @@ function softRefresh() {
   if (S.tab === "sammlung" || S.tab === "lernen") render();
 }
 function sheet(html) {
-  const el = $("#sheet");
+  const el = $("#sheet"), keepScroll = $(".panel", el)?.scrollTop || 0;
   el.innerHTML = `<div class="sheet"><div class="panel">${html}</div></div>`;
+  const panel = $(".panel", el);
+  panel.scrollTop = keepScroll;
   el.firstElementChild.addEventListener("click", (e) => { if (e.target === el.firstElementChild && !el.dataset.locked) closeSheet(); });
+  // Nach unten wischen schließt das Blatt (oben am Strich oder wenn ganz nach oben gescrollt).
+  let y0 = null, dy = 0;
+  panel.addEventListener("touchstart", (e) => {
+    if (el.dataset.locked || e.target.closest("input,textarea,select,.langgrid")) return;
+    const top = e.touches[0].clientY - panel.getBoundingClientRect().top;
+    if (panel.scrollTop <= 0 || top < 36) { y0 = e.touches[0].clientY; dy = 0; }
+  }, { passive: true });
+  panel.addEventListener("touchmove", (e) => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 0) { panel.classList.add("drag"); panel.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); }
+  }, { passive: false });
+  panel.addEventListener("touchend", () => {
+    if (y0 == null) return;
+    y0 = null; panel.classList.remove("drag");
+    if (dy > 90) { panel.style.transform = "translateY(100%)"; setTimeout(closeSheet, 200); }
+    else panel.style.transform = "";
+  });
+  autosize(panel);
+}
+// Textfelder wachsen mit dem Inhalt, statt darin scrollen zu müssen.
+function autosize(root) {
+  if (CSS.supports?.("field-sizing", "content")) return;
+  $$("textarea", root).forEach((t) => {
+    const fit = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
+    t.addEventListener("input", fit); requestAnimationFrame(fit);
+  });
 }
 function closeSheet() { stopAudio(); $("#sheet").innerHTML = ""; delete $("#sheet").dataset.locked; }
 
