@@ -235,6 +235,14 @@ async function loadAll() {
   S.collections = co.data; S.items = items; S.requeue = rq.data; S.profile = pf.data;
   saveSnap();
   prefetchAudio();
+  retryFailedAudio();
+}
+// Fehlgeschlagene oder fehlende Audios einmal pro App-Start automatisch nachholen.
+let retried = false;
+async function retryFailedAudio() {
+  if (retried || !navigator.onLine) return;
+  retried = true;
+  for (const s of S.sentences.filter((x) => !x.audio_path && x.foreign_text && x.status !== "pruefen" && x.audio_status !== "in_arbeit").slice(0, 20)) await requestAudio(s);
 }
 async function reload() {
   try { await flushOutbox(); await loadAll(); setOffline(false); }
@@ -698,9 +706,13 @@ function nextCard(sel, forceId = null) {
   L.card = pick; L.revealed = false; L.requeueWanted = false; L.enter = true;
   L.session.current = pick?.id || null;
 }
-const audioBtn = (s) => s.audio_path ? `<button class="btn sec audio" data-play="${s.id}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Anhören</button>`
-  : s.audio_status === "in_arbeit" ? `<span class="small muted audio">Audio wird erstellt …</span>` : "";
-function wireAudio(root) { $$("[data-play]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); playAudio(byId(b.dataset.play)); }); }
+const audioBtn = (s) => s.audio_path ? `<button class="btn sec audio" data-play="${s.id}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg> Anhören</button>`
+  : s.audio_status === "in_arbeit" ? `<span class="small muted audio">Audio wird erstellt …</span>`
+  : s.foreign_text ? `<button class="btn ghost audio" data-mkaudio="${s.id}">${s.audio_status === "fehler" ? "Audio fehlgeschlagen – nochmal versuchen" : "Audio erstellen"}</button>` : "";
+function wireAudio(root) {
+  $$("[data-play]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); playAudio(byId(b.dataset.play)); });
+  $$("[data-mkaudio]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); const s = byId(b.dataset.mkaudio); if (s) requestAudio(s, !!s.audio_path); });
+}
 
 function renderSession(main, sel) {
   const L = S.learn, ses = L.session, list = scopeSentences(sel), fw = sel.direction === "native_to_foreign";

@@ -27,8 +27,11 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: "Nicht angemeldet" }, 401);
 
     const apiKey = Deno.env.get("ELEVENLABS_API_KEY");
-    // Standard: Stimme "Charlie" aus Sebastians ElevenLabs-Konto, wie in der alten App. Per Secret überschreibbar.
+    // Wunschstimme: "Charlie" aus der Stimmen-Bibliothek (wie in der alten App, per Secret überschreibbar).
+    // Im kostenlosen ElevenLabs-Tarif sind Bibliotheksstimmen über die API gesperrt; dann wird die
+    // mehrsprachige Standardstimme "Charlie" genommen, die in jedem Tarif erlaubt ist.
     const voice = Deno.env.get("ELEVENLABS_VOICE_ID") || "7AJyv0vI6pBx5JTb9p6C";
+    const fallbackVoice = "IKne3meq5aSn9XLyUdCD";
     if (!apiKey) return json({ error: "ELEVENLABS_API_KEY fehlt in Supabase" }, 500);
 
     const body = await req.json();
@@ -51,7 +54,7 @@ Deno.serve(async (req) => {
     if (!locked?.length) return json({ ok: true, skipped: "Audio wird bereits erzeugt" });
     lockedId = s.id;
 
-    const tts = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+    const speak = (v: string) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${v}?output_format=mp3_44100_128`, {
       method: "POST",
       headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
       body: JSON.stringify({
@@ -60,6 +63,11 @@ Deno.serve(async (req) => {
         voice_settings: { speed: 0.8 },
       }),
     });
+    let tts = await speak(voice);
+    if (!tts.ok && voice !== fallbackVoice && [402, 403, 404].includes(tts.status)) {
+      await tts.body?.cancel();
+      tts = await speak(fallbackVoice);
+    }
     if (!tts.ok) throw new Error(`ElevenLabs ${tts.status}: ${(await tts.text()).slice(0, 300)}`);
     const mp3 = new Uint8Array(await tts.arrayBuffer());
 
