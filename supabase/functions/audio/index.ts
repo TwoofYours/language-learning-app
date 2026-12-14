@@ -25,6 +25,9 @@ Deno.serve(async (req) => {
   try {
     const { data: { user } } = await userClient.auth.getUser();
     if (!user) return json({ error: "Nicht angemeldet" }, 401);
+    // Nur freigeschaltete Adressen (Tabelle allowed_emails) dürfen Kosten verursachen.
+    const { data: allowed } = await userClient.rpc("is_allowed");
+    if (!allowed) return json({ error: "Kein Zugang – diese E-Mail-Adresse ist nicht freigeschaltet." }, 403);
 
     const apiKey = Deno.env.get("ELEVENLABS_API_KEY");
     // Wunschstimme: "Charlie" aus der Stimmen-Bibliothek (wie in der alten App, per Secret überschreibbar).

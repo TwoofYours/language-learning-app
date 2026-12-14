@@ -1463,6 +1463,19 @@ async function onSession(session) {
   S.user = session?.user || null;
   if (!S.user) { S.ready = false; S.sentences = []; S.progress = new Map(); closeSheet(); return render(); }
   if (S.user.id === was) return;
+  // Nur freigeschaltete Adressen dürfen die App nutzen (Tabelle allowed_emails in Supabase).
+  if (navigator.onLine) {
+    const { data: allowed, error } = await sb.rpc("is_allowed");
+    if (!error && allowed === false) {
+      $("#main").innerHTML = `<div class="view"><p class="title">Kein Zugang</p><div class="card">
+        <p style="margin-top:0">Die Adresse <b>${esc(S.user.email)}</b> ist für diese App nicht freigeschaltet.</p>
+        <p class="muted small">Wenn du Zugang brauchst, wende dich an den Betreiber der App.</p>
+        <button class="btn sec block" id="nolo">Abmelden</button></div></div>`;
+      $("#tabs").hidden = true; $("#pairBtn").hidden = true;
+      $("#nolo").onclick = () => sb.auth.signOut();
+      return;
+    }
+  }
   if (!S.native || !S.foreign) return render();
   S.ready = useSnap(); // sofort aus dem Gerätespeicher zeigen, dann frisch laden
   render();

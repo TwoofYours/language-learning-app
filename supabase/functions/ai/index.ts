@@ -122,6 +122,11 @@ Deno.serve(async (req) => {
       isJob = !!cfg?.value && cfg.value === jobToken;
     }
     if (!user && !isJob) return json({ error: "Nicht angemeldet" }, 401);
+    // Nur freigeschaltete Adressen (Tabelle allowed_emails) dürfen KI-Kosten verursachen.
+    if (user) {
+      const { data: ok } = await sb.rpc("is_allowed");
+      if (!ok) return json({ error: "Kein Zugang – diese E-Mail-Adresse ist nicht freigeschaltet." }, 403);
+    }
 
     const key = Deno.env.get("ANTHROPIC_API_KEY");
     if (!key) return json({ error: "ANTHROPIC_API_KEY ist in Supabase noch nicht hinterlegt" }, 500);

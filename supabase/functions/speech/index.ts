@@ -19,6 +19,9 @@ Deno.serve(async (req) => {
     });
     const { data: { user } } = await sb.auth.getUser();
     if (!user) return json({ error: "Nicht angemeldet" }, 401);
+    // Nur freigeschaltete Adressen (Tabelle allowed_emails) dürfen Kosten verursachen.
+    const { data: allowed } = await sb.rpc("is_allowed");
+    if (!allowed) return json({ error: "Kein Zugang – diese E-Mail-Adresse ist nicht freigeschaltet." }, 403);
     const key = Deno.env.get("ELEVENLABS_API_KEY");
     if (!key) return json({ error: "ELEVENLABS_API_KEY fehlt in Supabase" }, 500);
 
