@@ -117,3 +117,39 @@ function pickRandom(arr, rand) {
   if (!arr.length) return undefined;
   return arr[Math.floor(rand() * arr.length)];
 }
+
+// ---------- Aussprache: erkannten Text Wort für Wort mit dem Zielsatz vergleichen ----------
+const norm = (w) => w.toLocaleLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}'’]/gu, "");
+const plain = (w) => norm(w).normalize("NFD").replace(/\p{M}/gu, "");
+/**
+ * Vergleicht den Zielsatz mit dem Erkannten.
+ * @returns {{words: Array<{w:string, ok:boolean, near:boolean}>, score:number}}
+ *   ok = Wort genau getroffen, near = nur Akzent/Schreibweise anders
+ */
+export function compareSpeech(target, heard) {
+  const T = String(target).split(/\s+/).filter((w) => norm(w));
+  const H = String(heard).split(/\s+/).map(plain).filter(Boolean);
+  const n = T.length, m = H.length;
+  // Längste gemeinsame Teilfolge (akzentunabhängig), damit eingeschobene oder fehlende Wörter nicht alles verschieben.
+  const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = plain(T[i]) === H[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const hit = new Array(n).fill(false);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (plain(T[i]) === H[j]) { hit[i] = true; i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++;
+  }
+  const words = T.map((w, i) => ({ w, ok: hit[i], near: false }));
+  // Fast getroffen: kleiner Tippabstand zu einem nicht zugeordneten gehörten Wort
+  words.forEach((x) => { if (!x.ok && H.some((h) => close(plain(x.w), h))) x.near = true; });
+  const score = n ? Math.round(((words.filter((x) => x.ok).length + 0.5 * words.filter((x) => x.near).length) / n) * 100) : 0;
+  return { words, score };
+}
+function close(a, b) {
+  if (!a || !b || Math.abs(a.length - b.length) > 2) return false;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length] <= (a.length > 5 ? 2 : 1);
+}

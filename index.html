@@ -133,6 +133,15 @@ h3{font-size:15px;font-weight:600;margin:2px 0 10px}
 .langgrid button.on{border-color:var(--y);background:var(--ysoft);color:var(--y);font-weight:600}
 .skeleton{height:16px;border-radius:8px;background:linear-gradient(90deg,var(--sunk),var(--line),var(--sunk));background-size:200% 100%;animation:sh 1.2s infinite;margin:10px 0}
 @keyframes sh{to{background-position:-200% 0}}
+.speak{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.mic{width:48px;height:48px;border-radius:50%;border:0;background:var(--ysoft);color:var(--y);display:grid;place-items:center;cursor:pointer;flex:none;transition:transform .15s}
+.mic svg{width:22px;height:22px}
+.mic.rec{background:var(--bad);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--bad) 45%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+.pw{font-family:var(--serif);font-size:19px;line-height:1.6}
+.pw span{padding:1px 3px;border-radius:5px;margin-right:2px}
+.pw .ok{background:var(--oks);color:var(--ok)}.pw .near{background:var(--warns);color:var(--warn)}.pw .miss{background:var(--bads);color:var(--bad)}
+.score{font-size:22px;font-weight:600;letter-spacing:-.02em}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media (max-width:400px){.pill{font-size:13px;padding:4px 10px}.face .prompt,.face .answer{font-size:23px}.title{font-size:23px}}
 </style>
@@ -153,7 +162,7 @@ h3{font-size:15px;font-weight:600;margin:2px 0 10px}
 <div id="sheet"></div>
 <script src="lib-supabase.js"></script>
 <script type="module">
-import { pickNext, nextLevel, advanceRequeue, dialogOrder, canResume, REQUEUE_AFTER } from "./learn.js";
+import { pickNext, nextLevel, advanceRequeue, dialogOrder, canResume, compareSpeech, REQUEUE_AFTER } from "./learn.js";
 
 // ---------- Konfiguration (für die spätere Zusammenführung mit dem Portal nur hier ändern) ----------
 const SUPABASE_URL = "https://qlqjomlidjcpwxqufuyh.supabase.co";
@@ -631,6 +640,79 @@ function renderCollect(main) {
   }
 }
 
+// ---------- Aussprache prüfen: aufnehmen, erkennen lassen, Wort für Wort vergleichen ----------
+const P = { rec: null, chunks: [], blob: null, url: null, busy: false, result: null, heard: "", forId: null, timer: null };
+const micSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
+function speakBox() {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return "";
+  const r = P.result;
+  return `<div class="speak" id="speak"><div class="row">
+      <button class="mic ${P.rec ? "rec" : ""}" id="mic" aria-label="${P.rec ? "Aufnahme beenden" : "Nachsprechen"}">${P.rec ? `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>` : micSvg}</button>
+      <div class="grow small">${P.busy ? '<span class="muted">Wird ausgewertet …</span>' : P.rec ? "<b>Ich höre zu …</b> Tippe nochmal, wenn du fertig bist." : r ? `<span class="score">${r.score} %</span> <span class="muted">getroffen</span>` : `<b>Nachsprechen</b><br><span class="muted">Sprich den Satz auf ${esc(lname(S.foreign))} und lass ihn prüfen.</span>`}</div>
+      ${P.url && !P.rec ? `<button class="btn ghost" id="myrec">▶ Ich</button>` : ""}
+    </div>
+    ${r ? `<div class="pw" style="margin-top:10px">${r.words.map((x) => `<span class="${x.ok ? "ok" : x.near ? "near" : "miss"}">${esc(x.w)}</span>`).join(" ")}</div>
+      <div class="small muted" style="margin-top:6px">Verstanden: „${esc(P.heard || "—")}“</div>` : ""}
+  </div>`;
+}
+function refreshSpeak(cur) {
+  const el = $("#speak"); if (!el) return;
+  el.outerHTML = speakBox(); wireSpeak($("main"), cur);
+}
+function resetSpeak() {
+  try { P.rec?.stop(); } catch {}
+  clearTimeout(P.timer);
+  if (P.url) URL.revokeObjectURL(P.url);
+  Object.assign(P, { rec: null, chunks: [], blob: null, url: null, busy: false, result: null, heard: "", forId: null });
+}
+function wireSpeak(root, cur) {
+  if (!cur) return;
+  if (P.forId && P.forId !== cur.id) resetSpeak();
+  const mic = $("#mic", root);
+  mic && (mic.onclick = async (e) => {
+    e.stopPropagation();
+    if (P.busy) return;
+    if (P.rec) { P.rec.stop(); return; }
+    if (!navigator.onLine) return flash("Für die Aussprache-Prüfung brauchst du Internet.", true);
+    try {
+      stopAudio();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      resetSpeak(); P.forId = cur.id; P.rec = rec;
+      rec.ondataavailable = (ev) => ev.data.size && P.chunks.push(ev.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop()); clearTimeout(P.timer);
+        P.rec = null; P.blob = new Blob(P.chunks, { type: rec.mimeType || type || "audio/webm" });
+        P.url = URL.createObjectURL(P.blob); P.busy = true; refreshSpeak(cur);
+        try {
+          const fd = new FormData();
+          fd.append("file", P.blob, "aufnahme." + (P.blob.type.includes("mp4") ? "mp4" : "webm"));
+          fd.append("lang", S.foreign);
+          const { data, error } = await sb.functions.invoke("speech", { body: fd });
+          if (error || data?.error) throw new Error(data?.error || (await errDetail(error)) || error.message);
+          P.heard = data.text; P.result = compareSpeech(cur.foreign_text, data.text);
+        } catch (err) { fail(err); }
+        P.busy = false; refreshSpeak(cur);
+      };
+      rec.start();
+      P.timer = setTimeout(() => P.rec === rec && rec.stop(), 15000); // Sicherheitsstopp nach 15 Sekunden
+      refreshSpeak(cur);
+    } catch (err) {
+      flash(err?.name === "NotAllowedError" ? "Bitte erlaube den Zugriff aufs Mikrofon." : (err.message || String(err)), true);
+    }
+  });
+  const my = $("#myrec", root);
+  my && (my.onclick = async (e) => {
+    e.stopPropagation(); stopAudio();
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await actx.resume();
+      const buf = await actx.decodeAudioData(await P.blob.arrayBuffer());
+      const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination); src.start(actx.currentTime + 0.2); currentSrc = src;
+    } catch { new Audio(P.url).play().catch(() => {}); }
+  });
+}
+
 // Aus einem eigenen Satz ein Gespräch machen: Situation vorbelegen und gleich erzeugen.
 async function convoFrom(s) {
   const C = S.collect;
@@ -741,7 +823,7 @@ function nextCard(sel, forceId = null) {
   const list = scopeSentences(sel), L = S.learn;
   const pick = forceId && list.some((s) => s.id === forceId) ? { id: forceId, reason: "fortsetzen" }
     : pickNext({ sentences: list, progress: S.progress, requeue: S.requeue, step: S.profile?.step_counter || 0, cardsDone: L.session.cardsDone, lastId: L.lastId });
-  L.card = pick; L.revealed = false; L.requeueWanted = false; L.enter = true;
+  L.card = pick; L.revealed = false; L.requeueWanted = false; L.enter = true; resetSpeak();
   L.session.current = pick?.id || null;
 }
 const audioBtn = (s) => s.audio_path ? `<button class="btn sec audio" data-play="${s.id}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg> Anhören</button>`
@@ -798,7 +880,7 @@ function renderSession(main, sel) {
   }
   wireAudio(main);
   wireControls(main, sel);
-  $("#end", main).onclick = () => { stopAudio(); S.learn = { running: false }; render(); };
+  $("#end", main).onclick = () => { stopAudio(); resetSpeak(); S.learn = { running: false }; render(); };
 }
 function wireControls(root, sel) {
   const L = S.learn, ses = L.session, list = scopeSentences(sel), fw = sel.direction === "native_to_foreign";
@@ -806,6 +888,7 @@ function wireControls(root, sel) {
   $("#rev", root) && ($("#rev", root).onclick = () => { if (ses.view === "dialog") $("#curb").click(); else reveal(cur, fw); });
   $("#rq", root) && ($("#rq", root).onchange = (e) => L.requeueWanted = e.target.checked);
   $$(".rate button", root).forEach((b) => b.onclick = () => rate(sel, cur, b.dataset.r));
+  wireSpeak(root, cur);
 }
 // Umdrehen ohne alles neu zu zeichnen, damit die Animation läuft
 function reveal(s, fw) {
@@ -820,6 +903,7 @@ function controls(n, dialog) {
   const L = S.learn;
   if (!L.revealed) return `<div id="ctl"><button class="btn block" id="rev">Aufdecken</button></div>`;
   return `<div id="ctl" style="animation:fade .25s var(--ease)">
+    ${speakBox()}
     ${dialog ? "" : `<label class="toggle"><input type="checkbox" class="switch" id="rq" ${L.requeueWanted ? "checked" : ""} ${n <= 1 ? "disabled" : ""}> Nochmal zeigen${n <= 1 ? ` <span class="small muted">– nur ein Satz im Bereich</span>` : ""}</label>`}
     <div class="rate"><button class="r-schwer" data-r="schwer">Schwer</button><button class="r-mittel" data-r="mittel">Mittel</button><button class="r-leicht" data-r="leicht">Leicht</button></div></div>`;
 }
@@ -844,7 +928,7 @@ async function rate(sel, s, rating) {
     count_hard: (old?.count_hard || 0) + (rating === "schwer" ? 1 : 0), count_medium: (old?.count_medium || 0) + (rating === "mittel" ? 1 : 0), count_easy: (old?.count_easy || 0) + (rating === "leicht" ? 1 : 0) });
   S.requeue = advanceRequeue(S.requeue, s.id, rating, wantRq, scopeIds);
   L.session = nextSes; L.lastId = s.id;
-  if (nextSes.view !== "dialog") nextCard(sel); else L.revealed = false;
+  if (nextSes.view !== "dialog") nextCard(sel); else { L.revealed = false; resetSpeak(); }
   S.profile = { ...(S.profile || {}), step_counter: step, session: L.session, selection: S.profile?.selection || sel };
   saveSnap();
 

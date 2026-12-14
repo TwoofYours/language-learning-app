@@ -9,4 +9,5 @@ Ganze, natürliche Sätze sammeln, lernen und anhören. Nachfolger der Vibe-App 
 - **Lernlogik:** `learn.js` – Stufen 0–5 (Schwer → 0, Mittel bleibt, Leicht +1), Abstand gezählt in Karten: 3 / 8 / 20 / 50 / 120 / 300; neue Sätze etwa jede 5. Karte; „Nochmal zeigen“ nach 5 / 7 / 10 Karten
 - **Daten:** Supabase-Projekt `language-learning-app` (Projekt-ID qlqjomlidjcpwxqufuyh) (Frankfurt), Lernstand pro Nutzer, Zeilenrechte (RLS) für alle Tabellen
 - **KI:** Edge Function `ai` → Claude Haiku (Secret `ANTHROPIC_API_KEY`)
+- **Aussprache:** Edge Function `speech` → ElevenLabs Speech to Text; `compareSpeech` in `learn.js` vergleicht Wort für Wort
 - **Audio:** Edge Function `audio` → ElevenLabs, Stimme Charlie, Tempo 0,80 (Secret `ELEVENLABS_API_KEY`), MP3s im privaten Bucket `audio`
