@@ -335,13 +335,23 @@ document.addEventListener("visibilitychange", () => {
   audioMode("playback");
   if (actx) { actx.close().catch(() => {}); actx = null; } // frisch starten, wenn man zurückkommt
 });
-// Etwas lauter abspielen; der Kompressor verhindert dabei Übersteuern.
-async function playBuffer(arrayBuffer, delay, boost) {
+// Lautstärke angleichen: Jede Aufnahme (Charlie oder die eigene) wird auf denselben Zielpegel geregelt,
+// damit beide gleich laut klingen. Der Kompressor verhindert dabei Übersteuern.
+const TARGET_RMS = 0.11;
+function loudness(buf) {
+  // Mittlere Lautstärke nur über die Stellen, an denen gesprochen wird (Stille zählt nicht mit).
+  const d = buf.getChannelData(0), step = 4;
+  let sum = 0, n = 0;
+  for (let i = 0; i < d.length; i += step) { const v = d[i]; if (Math.abs(v) > 0.01) { sum += v * v; n++; } }
+  return n ? Math.sqrt(sum / n) : 0;
+}
+async function playBuffer(arrayBuffer, delay) {
   audioMode("playback");
   const ctx = await audioCtx();
   const buf = await ctx.decodeAudioData(arrayBuffer);
   const src = ctx.createBufferSource(), gain = ctx.createGain(), comp = ctx.createDynamicsCompressor();
-  gain.gain.value = boost;
+  const rms = loudness(buf);
+  gain.gain.value = rms ? Math.min(Math.max(TARGET_RMS / rms, 0.5), 6) : 1;
   comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 10; comp.attack.value = 0.003; comp.release.value = 0.2;
   src.buffer = buf; src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
   src.start(ctx.currentTime + delay);
@@ -352,7 +362,7 @@ async function playAudio(s, silent = false) {
     stopAudio();
     if (!s?.audio_path) return flash("Für diesen Satz gibt es noch kein Audio.");
     // 0,35 s Vorlauf: Lautsprecher und Bluetooth sind wach, bevor der Satz beginnt
-    await playBuffer(await (await cachedAudio(s.audio_path)).arrayBuffer(), 0.35, 1.8);
+    await playBuffer(await (await cachedAudio(s.audio_path)).arrayBuffer(), 0.35);
   } catch (e) { if (!silent) fail(e); }
 }
 function stopAudio() { try { currentSrc?.stop(); } catch {} currentSrc = null; }
@@ -758,7 +768,7 @@ function wireSpeak(root, cur) {
   const my = $("#myrec", root);
   my && (my.onclick = async (e) => {
     e.stopPropagation(); stopAudio();
-    try { await playBuffer(await P.blob.arrayBuffer(), 0.2, 2.5); } // eigene Aufnahmen sind meist leiser
+    try { await playBuffer(await P.blob.arrayBuffer(), 0.2); }
     catch { new Audio(P.url).play().catch(() => {}); }
   });
 }
