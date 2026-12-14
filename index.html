@@ -316,17 +316,43 @@ async function cachedAudio(path, fetchIfMissing = true) {
   await cache.put(path, r.clone());
   return r;
 }
+// iPhone: Nach dem Mikrofon bleibt Safari sonst im Telefonat-Modus (leise, Lautstärketasten = Gesprächslautstärke).
+// Mit audioSession sagen wir iOS ausdrücklich, ob gerade abgespielt oder aufgenommen wird.
+function audioMode(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
+// Nach einem App-Wechsel (z. B. Spotify) hängt ein alter AudioContext oft „unterbrochen“ fest: dann neu anlegen.
+async function audioCtx() {
+  if (actx && (actx.state === "closed" || actx.state === "interrupted")) { try { await actx.close(); } catch {} actx = null; }
+  for (let i = 0; i < 2; i++) {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    try { await actx.resume(); } catch {}
+    if (actx.state === "running") return actx;
+    try { await actx.close(); } catch {} actx = null;
+  }
+  throw new Error("Wiedergabe gerade nicht möglich – bitte nochmal tippen.");
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { stopAudio(); return; }
+  audioMode("playback");
+  if (actx) { actx.close().catch(() => {}); actx = null; } // frisch starten, wenn man zurückkommt
+});
+// Etwas lauter abspielen; der Kompressor verhindert dabei Übersteuern.
+async function playBuffer(arrayBuffer, delay, boost) {
+  audioMode("playback");
+  const ctx = await audioCtx();
+  const buf = await ctx.decodeAudioData(arrayBuffer);
+  const src = ctx.createBufferSource(), gain = ctx.createGain(), comp = ctx.createDynamicsCompressor();
+  gain.gain.value = boost;
+  comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 10; comp.attack.value = 0.003; comp.release.value = 0.2;
+  src.buffer = buf; src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
+  src.start(ctx.currentTime + delay);
+  currentSrc = src; src.onended = () => { if (currentSrc === src) currentSrc = null; };
+}
 async function playAudio(s, silent = false) {
   try {
     stopAudio();
     if (!s?.audio_path) return flash("Für diesen Satz gibt es noch kein Audio.");
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    await actx.resume();
-    const buf = await actx.decodeAudioData(await (await cachedAudio(s.audio_path)).arrayBuffer());
-    const src = actx.createBufferSource();
-    src.buffer = buf; src.connect(actx.destination);
-    src.start(actx.currentTime + 0.35); // Vorlauf: Lautsprecher und Bluetooth sind wach, bevor der Satz beginnt
-    currentSrc = src; src.onended = () => { if (currentSrc === src) currentSrc = null; };
+    // 0,35 s Vorlauf: Lautsprecher und Bluetooth sind wach, bevor der Satz beginnt
+    await playBuffer(await (await cachedAudio(s.audio_path)).arrayBuffer(), 0.35, 1.8);
   } catch (e) { if (!silent) fail(e); }
 }
 function stopAudio() { try { currentSrc?.stop(); } catch {} currentSrc = null; }
@@ -678,6 +704,7 @@ function refreshSpeak(cur) {
 }
 function resetSpeak() {
   try { P.rec?.stop(); } catch {}
+  audioMode("playback");
   clearTimeout(P.timer);
   if (P.url) URL.revokeObjectURL(P.url);
   Object.assign(P, { rec: null, chunks: [], blob: null, url: null, busy: false, result: null, heard: "", forId: null });
@@ -693,6 +720,7 @@ function wireSpeak(root, cur) {
     if (!navigator.onLine) return flash("Für die Aussprache-Prüfung brauchst du Internet.", true);
     try {
       stopAudio();
+      audioMode("play-and-record");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
       const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
@@ -700,6 +728,8 @@ function wireSpeak(root, cur) {
       rec.ondataavailable = (ev) => ev.data.size && P.chunks.push(ev.data);
       rec.onstop = async () => {
         stream.getTracks().forEach((t) => t.stop()); clearTimeout(P.timer);
+        audioMode("playback"); // Mikrofon aus: zurück in den normalen Medien-Modus
+        if (actx) { actx.close().catch(() => {}); actx = null; }
         P.rec = null; P.blob = new Blob(P.chunks, { type: rec.mimeType || type || "audio/webm" });
         P.url = URL.createObjectURL(P.blob); P.busy = true; refreshSpeak(cur);
         try {
@@ -721,17 +751,15 @@ function wireSpeak(root, cur) {
       P.timer = setTimeout(() => P.rec === rec && rec.stop(), 15000); // Sicherheitsstopp nach 15 Sekunden
       refreshSpeak(cur);
     } catch (err) {
+      audioMode("playback");
       flash(err?.name === "NotAllowedError" ? "Bitte erlaube den Zugriff aufs Mikrofon." : (err.message || String(err)), true);
     }
   });
   const my = $("#myrec", root);
   my && (my.onclick = async (e) => {
     e.stopPropagation(); stopAudio();
-    try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await actx.resume();
-      const buf = await actx.decodeAudioData(await P.blob.arrayBuffer());
-      const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination); src.start(actx.currentTime + 0.2); currentSrc = src;
-    } catch { new Audio(P.url).play().catch(() => {}); }
+    try { await playBuffer(await P.blob.arrayBuffer(), 0.2, 2.5); } // eigene Aufnahmen sind meist leiser
+    catch { new Audio(P.url).play().catch(() => {}); }
   });
 }
 
@@ -1414,13 +1442,14 @@ async function onSession(session) {
 }
 sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => onSession(session), 0); });
 setOffline(!navigator.onLine);
+audioMode("playback");
 
 if ("serviceWorker" in navigator) {
   // Neue Version: beim Öffnen und beim Zurückkehren prüfen und dann einmal neu laden (Anmeldung bleibt erhalten).
   let had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !S.learn.running) location.reload(); had = true; });
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
-    const check = () => { if (navigator.onLine) reg.update().catch(() => {}); };
+    const check = () => { if (navigator.onLine) reg?.update?.().catch(() => {}); };
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
     setInterval(check, 5 * 60 * 1000);
   }).catch(() => {});
