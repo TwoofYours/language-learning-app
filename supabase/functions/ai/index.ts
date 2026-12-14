@@ -42,7 +42,10 @@ Gib zurück: {"sentences": [{"native_text": "...", "foreign_text": "...", "expla
     const n = Math.min(Math.max(Number(b.count) || 8, 2), 20);
     return `Schreibe ein realistisches Gespräch mit ${n} Beiträgen in ${fgn} zur Situation "${b.topic}", für Lernende mit Muttersprache ${nat}.
 Niveau: ${b.level || "A2-B1"}. Zwei Sprecher, abwechselnd, kurze natürliche Beiträge.
-Gib zurück: {"title": "kurzer Titel auf ${nat}", "turns": [{"speaker": "A" oder "B", "native_text": "...", "foreign_text": "...", "explanation": "kurz auf ${nat} oder leer"}]}`;
+${b.seed_native ? `Das Gespräch muss genau diesen Satz als einen Beitrag enthalten, an einer natürlichen Stelle und unverändert:
+${nat}: "${String(b.seed_native).slice(0, 300)}" / ${fgn}: "${String(b.seed_foreign || "").slice(0, 300)}"
+Markiere diesen einen Beitrag mit "is_seed": true.
+` : ""}Gib zurück: {"title": "kurzer Titel auf ${nat}", "turns": [{"speaker": "A" oder "B", "native_text": "...", "foreign_text": "...", "explanation": "kurz auf ${nat} oder leer"${b.seed_native ? ', "is_seed": false' : ""}}]}`;
   }
   throw new Error("unbekannter Modus");
 }

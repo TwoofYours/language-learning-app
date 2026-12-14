@@ -462,6 +462,11 @@ function renderCollect(main) {
       <div class="grow"><label class="f">Unterthema</label><input type="text" id="dsc" value="${esc(C.draft.subcategory || "")}"></div></div>${catlist}
       <div style="height:14px"></div>
       <div class="row"><button class="btn grow" id="sv">Speichern</button><button class="btn sec" id="dx">Verwerfen</button></div>
+      <div style="height:8px"></div><button class="btn sec block" id="svc">Speichern &amp; Gespräch daraus machen</button>
+    </div>` : C.lastSaved && byId(C.lastSaved) ? `
+    <div class="card row" style="animation:fade .3s var(--ease)">
+      <div class="grow"><div class="small muted">Gerade gespeichert</div><div class="t" style="font-family:var(--serif);color:var(--y)">${esc(byId(C.lastSaved).foreign_text)}</div></div>
+      <button class="btn sec" id="mkc">Gespräch daraus machen</button>
     </div>` : ""}`;
   } else if (C.mode === "thema") {
     const t = C.topic;
@@ -482,13 +487,14 @@ function renderCollect(main) {
     const c = C.convo;
     body = `
     <div class="card">
+      ${C.seed && byId(C.seed) ? `<div class="row" style="background:var(--ysoft);border-radius:12px;padding:8px 12px;margin-bottom:4px"><div class="grow small">Enthält deinen Satz: <b>${esc(byId(C.seed).native_text)}</b></div><button class="btn ghost" id="noseed" aria-label="Satz entfernen">✕</button></div>` : ""}
       <label class="f" style="margin-top:0">Situation</label><input type="text" id="ct" value="${esc(C.cTopic || "")}" placeholder="z. B. Im Restaurant einen Tisch bekommen">
       <div class="row"><div class="grow"><label class="f">Niveau</label><div class="chips" id="cl">${["A1","A2","B1","B2"].map((l) => `<button class="chip ${l === (C.cLevel || "A2") ? "on" : ""}" data-l="${l}">${l}</button>`).join("")}</div></div>
       <div style="width:104px"><label class="f">Beiträge</label><input type="number" id="cn" min="2" max="20" value="${C.cCount || 8}"></div></div>
       <div style="height:14px"></div>${busyBtn("cg", "Gespräch erstellen")}
     </div>
     ${c ? `<div class="card" style="animation:fade .3s var(--ease)"><h3>${esc(c.title)} <span class="badge b-ki">KI</span></h3>
-      <div class="bubbles">${c.turns.map((t) => `<div class="bubble ${t.speaker === "B" ? "B" : ""}"><div class="fg">${esc(t.foreign_text)}</div><div class="tr">${esc(t.native_text)}</div></div>`).join("")}</div>
+      <div class="bubbles">${c.turns.map((t) => `<div class="bubble ${t.speaker === "B" ? "B" : ""}" ${t.is_seed ? 'style="box-shadow:0 0 0 2px var(--y)"' : ""}><div class="fg">${esc(t.foreign_text)}</div><div class="tr">${esc(t.native_text)}</div></div>`).join("")}</div>
       <label class="f">Name des Gesprächs</label><input type="text" id="cname" value="${esc(c.title)}">
       <div style="height:12px"></div><button class="btn block" id="csv">Gespräch übernehmen</button></div>` : ""}`;
   }
@@ -509,16 +515,23 @@ function renderCollect(main) {
     };
     if (C.draft) {
       $("#dx", main).onclick = () => { C.draft = null; render(); };
-      $("#sv", main).onclick = async (e) => {
+      const saveDraft = async (e, thenConvo) => {
         const btn = e.currentTarget;
         const row = { native_text: $("#dn").value.trim(), foreign_text: $("#df").value.trim(), explanation: $("#de").value.trim() || null,
           category: $("#dc").value.trim() || null, subcategory: $("#dsc").value.trim() || null, sentence_type: C.draft.sentence_type, source: "eigen", ai_generated: false };
         if (!row.native_text || !row.foreign_text) return flash("Bitte beide Sprachen ausfüllen.", true);
         btn.disabled = true;
-        try { const [s] = await insertSentences([row]); C.draft = null; C.ownText = ""; render(); flash("Gespeichert – das Audio kommt gleich."); requestAudio(s); }
-        catch (err) { fail(err); btn.disabled = false; }
+        try {
+          const [s] = await insertSentences([row]); C.draft = null; C.ownText = ""; C.lastSaved = s.id;
+          requestAudio(s);
+          if (thenConvo) return convoFrom(s);
+          render(); flash("Gespeichert – das Audio kommt gleich.");
+        } catch (err) { fail(err); btn.disabled = false; }
       };
+      $("#sv", main).onclick = (e) => saveDraft(e, false);
+      $("#svc", main).onclick = (e) => saveDraft(e, true);
     }
+    $("#mkc", main) && ($("#mkc", main).onclick = () => convoFrom(byId(C.lastSaved)));
   } else if (C.mode === "thema") {
     const keep = () => { C.tTopic = $("#tt").value; C.tSub = $("#ts").value; C.tCount = +$("#tn").value || 8; };
     ["#tt", "#ts", "#tn"].forEach((id) => $(id, main).oninput = keep);
@@ -550,25 +563,50 @@ function renderCollect(main) {
     $("#cg", main).onclick = async () => {
       keep(); if (!C.cTopic?.trim()) return flash("Bitte eine Situation eingeben.", true);
       C.busy = true; render();
-      try { C.convo = await ai({ mode: "conversation", topic: C.cTopic, level: C.cLevel || "A2", count: C.cCount }); } catch (e) { fail(e); }
-      C.busy = false; render();
+      await generateConvo();
     };
+    $("#noseed", main) && ($("#noseed", main).onclick = () => { C.seed = null; render(); });
     if (C.convo) $("#csv", main).onclick = async (e) => {
       const btn = e.currentTarget, name = $("#cname").value.trim() || C.convo.title;
       btn.disabled = true;
       try {
         const { data: col, error } = await sb.from("collections").insert({ name, kind: "gespraech", native_lang: S.native, foreign_lang: S.foreign, description: C.cTopic }).select("*").single();
         if (error) throw error;
-        const saved = await insertSentences(C.convo.turns.map((t) => ({ native_text: t.native_text, foreign_text: t.foreign_text, explanation: t.explanation || null,
-          category: C.cTopic.trim(), source: "ki_gespraech", ai_generated: true })));
-        const { data: its, error: e2 } = await sb.from("collection_items").insert(saved.map((s, i) => ({ collection_id: col.id, sentence_id: s.id, position: i + 1, speaker: C.convo.turns[i]?.speaker || null }))).select("*");
+        // Der eigene Ausgangssatz wird wiederverwendet, nicht doppelt angelegt.
+        const seed = C.seed && byId(C.seed);
+        let seedIdx = seed ? C.convo.turns.findIndex((t) => t.is_seed) : -1;
+        if (seed && seedIdx < 0) seedIdx = C.convo.turns.findIndex((t) => t.native_text.trim() === seed.native_text.trim());
+        const newTurns = C.convo.turns.filter((_, i) => i !== seedIdx);
+        const saved = await insertSentences(newTurns.map((t) => ({ native_text: t.native_text, foreign_text: t.foreign_text, explanation: t.explanation || null,
+          category: C.cTopic.trim() || seed?.category || null, source: "ki_gespraech", ai_generated: true })));
+        let k = 0;
+        const ids = C.convo.turns.map((_, i) => (i === seedIdx ? seed.id : saved[k++].id));
+        const { data: its, error: e2 } = await sb.from("collection_items").insert(ids.map((sid, i) => ({ collection_id: col.id, sentence_id: sid, position: i + 1, speaker: C.convo.turns[i]?.speaker || null }))).select("*");
         if (e2) throw e2;
         S.collections.push(col); S.items.push(...its); saveSnap();
-        C.convo = null; render(); flash(`Gespräch „${name}“ übernommen.`);
+        C.convo = null; C.seed = null; render(); flash(`Gespräch „${name}“ übernommen.`);
         for (const s of saved) await requestAudio(s);
       } catch (err) { fail(err); btn.disabled = false; }
     };
   }
+}
+
+// Aus einem eigenen Satz ein Gespräch machen: Situation vorbelegen und gleich erzeugen.
+async function convoFrom(s) {
+  const C = S.collect;
+  C.mode = "gespraech"; C.seed = s.id; C.convo = null;
+  C.cTopic = s.category ? s.category : "Eine Alltagssituation, in der dieser Satz vorkommt";
+  await generateConvo();
+}
+async function generateConvo() {
+  const C = S.collect, seed = C.seed && byId(C.seed);
+  if (!C.cTopic?.trim()) { C.cTopic = seed ? "Eine Alltagssituation, in der dieser Satz vorkommt" : ""; if (!C.cTopic) return flash("Bitte eine Situation eingeben.", true); }
+  C.busy = true; render();
+  try {
+    C.convo = await ai({ mode: "conversation", topic: C.cTopic, level: C.cLevel || "A2", count: C.cCount || 8,
+      ...(seed ? { seed_native: seed.native_text, seed_foreign: seed.foreign_text } : {}) });
+  } catch (e) { fail(e); }
+  C.busy = false; render();
 }
 
 // =====================================================================
