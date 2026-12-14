@@ -1,7 +1,7 @@
 // Edge Function "ai": Übersetzen, Themen-Sätze und Gespräche mit Claude erzeugen.
 // Modus "lesson": Grammatik-Lektion für den Bereich „Grundlagen“ – einmal erzeugt, dann für alle gespeichert.
 // Secrets: ANTHROPIC_API_KEY (Pflicht), ANTHROPIC_MODEL (optional, Standard claude-haiku-5-5),
-//          ANTHROPIC_LESSON_MODEL (optional, Standard claude-sonnet-5-5 – Lektionen sollen besonders sorgfältig sein)
+//          ANTHROPIC_LESSON_MODEL (optional, Standard claude-opus-5-5 – Lektionen sollen besonders sorgfältig sein)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { CURRICULUM, topicById } from "./curriculum.js";
 
@@ -114,7 +114,7 @@ Deno.serve(async (req) => {
       const { data: cached } = await admin.from("grammar_lessons").select("content").eq("topic_id", body.topic_id).eq("native_lang", body.native_lang).maybeSingle();
       if (cached) return json({ result: cached.content, cached: true });
     }
-    const model = mode === "lesson" ? (Deno.env.get("ANTHROPIC_LESSON_MODEL") || "claude-sonnet-5-5") : (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5");
+    const model = mode === "lesson" ? (Deno.env.get("ANTHROPIC_LESSON_MODEL") || "claude-opus-5-5") : (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5");
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
