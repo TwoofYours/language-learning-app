@@ -20,8 +20,9 @@ so wie Muttersprachler sie im Alltag wirklich sagen – keine wörtlichen Übers
 Antworte ausschließlich mit gültigem JSON ohne Markdown-Codeblock.`;
 
 function prompt(mode: string, b: any): string {
-  const nat = LANG[b.native_lang] ?? b.native_lang;
-  const fgn = LANG[b.foreign_lang] ?? b.foreign_lang;
+  // Die App schickt die Sprachnamen mit; so funktioniert jede Sprache, nicht nur die in LANG.
+  const nat = String(b.native_name || LANG[b.native_lang] || b.native_lang).slice(0, 40);
+  const fgn = String(b.foreign_name || LANG[b.foreign_lang] || b.foreign_lang).slice(0, 40);
   if (mode === "translate") {
     return `Muttersprache: ${nat}. Zielsprache: ${fgn}.
 Satz in ${nat}: "${b.text}"
