@@ -1,4 +1,4 @@
-// Lehrplan „Grundlagen“: Grammatikthemen je Sprache und Niveau (GER A1–B2).
+// Lehrplan „Grundlagen“: Grammatikthemen je Sprache und Niveau (GER A1–C2).
 // Die Zuordnung der Themen zu den Niveaus orientiert sich an den offiziellen Referenzwerken:
 //   Spanisch:    Plan Curricular del Instituto Cervantes (PCIC), Inventario de Gramática
 //   Deutsch:     Profile Deutsch (Goethe-Institut u. a.) / Rahmencurriculum Integrationskurse
@@ -271,7 +271,107 @@ export const CURRICULUM = {
   },
 };
 
-export const LEVELS = ["A1", "A2", "B1", "B2"];
+// C1 und C2: hier angehängt, damit die IDs der übrigen Themen unverändert bleiben.
+const MORE = {
+  es: {
+    C1: [
+      "Subjuntivo oder Indikativ? Feinheiten (el hecho de que, que am Satzanfang)",
+      "Konzessivsätze vertieft (por mucho que, aun cuando, por más que)",
+      "Bedingende Konnektoren (a no ser que, siempre que, con tal de que, en caso de que)",
+      "Verbalperiphrasen vertieft (venir a, andar + gerundio, ir + gerundio, quedar por)",
+      "Passiv und unpersönliche Konstruktionen vertieft",
+      "Relativsätze mit Präposition (el cual, en el que, cuyo)",
+      "Das neutrale lo (lo + Adjektiv, lo que, lo de)",
+      "Objektpronomen vertieft (Verdopplung, leísmo)",
+      "Zeitenfolge vertieft",
+      "Diskursmarker und Textzusammenhang (no obstante, es más, en definitiva)",
+      "Gerundio: Gebrauch und typische Fehler",
+    ],
+    C2: [
+      "Futuro de subjuntivo (in Rechtssprache und Redewendungen)",
+      "Wortstellung, Thema und Hervorhebung im Stil",
+      "Register: formell, umgangssprachlich, regional",
+      "Feste Wendungen mit Subjuntivo (sea como sea, pase lo que pase)",
+      "Nominalstil und Fachsprache",
+      "Abschwächung und Höflichkeit (Diminutiv, Konditional, Imperfecto de cortesía)",
+      "Regionale Unterschiede der Grammatik (voseo, perfecto oder indefinido)",
+      "ser/estar und por/para auf hohem Niveau",
+    ],
+  },
+  de: {
+    C1: [
+      "Nominalstil und Verbalstil (Umformungen)",
+      "Funktionsverbgefüge (zur Sprache bringen, in Kauf nehmen)",
+      "Erweiterte Partizipialattribute vertieft",
+      "Passiversatzformen (sich lassen, sein + zu, -bar)",
+      "Konnektoren und Textzusammenhang (folglich, demzufolge, indessen)",
+      "Subjektive Bedeutung der Modalverben (soll, will, muss, dürfte)",
+      "Konjunktiv II: als ob, Höflichkeit und irreale Vergleiche",
+      "Modal- und Konsekutivsätze (indem, sodass, ohne dass)",
+      "Präpositionen mit Genitiv vertieft (angesichts, aufgrund, hinsichtlich)",
+      "Wortbildung mit Präfixen und Suffixen",
+    ],
+    C2: [
+      "Stil und Register (Amtssprache, Umgangssprache)",
+      "Wortstellung im Mittelfeld – Feinheiten",
+      "Modalpartikeln vertieft",
+      "Konjunktiv I in Presse- und Fachsprache",
+      "Komplexe Satzgefüge",
+      "Redewendungen und idiomatische Strukturen",
+      "Rektion von Verben, Nomen und Adjektiven vertieft",
+      "Ellipsen und Verkürzungen in der gesprochenen Sprache",
+    ],
+  },
+  en: {
+    C1: [
+      "Inversion nach verneinenden Ausdrücken (Never have I …, Not only …)",
+      "Cleft sentences (It was … that, What I need is …)",
+      "Partizipialsätze",
+      "Mischformen der Bedingungssätze und Alternativen zu if (provided, unless, supposing)",
+      "Subjunctive und formelle Strukturen (I suggest that he be …)",
+      "Feine Bedeutungen der Modalverben (needn't have, would rather, had better)",
+      "Ellipse und Ersetzung (so, not, do so)",
+      "Unpersönliches Passiv (It is said that …, He is thought to …)",
+      "Konnektoren und Diskursmarker (nevertheless, hence, albeit)",
+      "Nominalisierung im formellen Englisch",
+    ],
+    C2: [
+      "Stil und Register (formal, neutral, informell)",
+      "Aspekt und Zeit – Feinheiten (stative und dynamische Verben)",
+      "Fronting und Hervorhebung",
+      "Idiomatische Strukturen und feste Wendungen",
+      "Komplexe Nominalgruppen",
+      "Vorsichtige Formulierung (hedging: seemingly, it would appear)",
+      "Literarische und ältere Strukturen erkennen",
+    ],
+  },
+  fr: {
+    C1: [
+      "Subjonctif vertieft (nach Superlativ, in Relativsätzen, que am Satzanfang)",
+      "Zeitenfolge (concordance des temps)",
+      "Participe présent, adjectif verbal und gérondif",
+      "Unpersönliche Konstruktionen (il s'agit de, il est question de)",
+      "Hervorhebung vertieft (mise en relief)",
+      "Konnektoren der Argumentation (néanmoins, d'autant plus que, quand bien même)",
+      "Das ne explétif und Feinheiten der Verneinung",
+      "Reflexive Verben mit passivem Sinn (ça se dit)",
+      "Nominalisierung",
+      "faire und laisser + Infinitiv",
+    ],
+    C2: [
+      "Passé simple und subjonctif imparfait in der Literatur",
+      "Register (soutenu, courant, familier)",
+      "Stilistische Wortstellung und Inversion",
+      "Angleichung des Partizips – schwierige Fälle",
+      "Idiomatische Wendungen",
+      "Satzbau in formellen Texten",
+    ],
+  },
+};
+for (const [lang, levels] of Object.entries(MORE))
+  for (const [level, titles] of Object.entries(levels)) CURRICULUM[lang].topics.push(...T(lang, level, titles));
+
+export const LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
 export const topicById = (id) => {
   const lang = String(id).split("-")[0];
   return CURRICULUM[lang]?.topics.find((t) => t.id === id) || null;
