@@ -1287,6 +1287,13 @@ function renderLesson(main, t) {
     if (!G.lessonBusy && navigator.onLine && !G.autoTried?.[t.id]) { G.autoTried = { ...(G.autoTried || {}), [t.id]: 1 }; fetchLesson(t); }
     return;
   }
+  // Korrekturen an gespeicherten Lektionen übernehmen: einmal pro Sitzung die aktuelle Fassung holen.
+  if (navigator.onLine && !G.fresh?.[t.id]) {
+    G.fresh = { ...(G.fresh || {}), [t.id]: 1 };
+    sb.from("grammar_lessons").select("content").eq("topic_id", t.id).eq("native_lang", S.native).maybeSingle().then(({ data }) => {
+      if (data?.content && JSON.stringify(data.content) !== JSON.stringify(l)) { store.set(lessonKey(t.id), data.content); if (G.topic === t.id && !G.practice) render(); }
+    });
+  }
   const n = l.exercises.length;
   main.innerHTML = back + `
     <p class="title">${esc(l.title)}</p>
