@@ -76,6 +76,23 @@ Gib zurück:
   throw new Error("unbekannter Modus");
 }
 
+// Korrekturdurchgang: Opus liest die fertige Lektion wie eine Lektorin gegen und gibt sie verbessert zurück.
+function reviewPrompt(t: any, lesson: any, nat: string): string {
+  const c = CURRICULUM[t.id.split("-")[0]];
+  return `Du bist eine erfahrene Lektorin für Sprachlehrbücher: ${c.name}, Niveau ${t.level} des Gemeinsamen Europäischen Referenzrahmens, Maßstab ${c.source}.
+Thema der Lektion: "${t.title}". Erklärungen sind auf ${nat}, Beispiele und Übungen auf ${c.name}. Sprachvarietät: ${c.variety}.
+Prüfe die Lektion gründlich und verbessere sie:
+1. Sachliche und sprachliche Fehler in Erklärungen, Tabellen, Beispielen und Übungen (auch Akzente und Rechtschreibung).
+2. Fehlende Grundregeln, die zu diesem Thema auf diesem Niveau in jedes gute Lehrbuch gehören – ergänzen.
+3. Schiefe, missverständliche oder holprige Sätze auf ${nat} – klar und natürlich umformulieren.
+4. Übungen: Jede muss genau eine eindeutige Lösung haben. Fehlende gleichwertige Lösungen in "accept" ergänzen. Bei "choice" genau eine richtige Option, und "answer" muss wörtlich einer Option entsprechen. Lücken immer als ___.
+5. Nichts behandeln, was nicht zu Thema und Niveau gehört; Späteres höchstens als kurzer Ausblick.
+Behalte den Aufbau sowie Anzahl und Reihenfolge der Übungen bei; eine fehlerhafte Übung ersetzt du an derselben Stelle.
+Gib die vollständige, korrigierte Lektion im selben JSON-Format zurück und ergänze das Feld "review_notes": ["kurz, was geändert wurde"] (leer, wenn nichts zu ändern war).
+Lektion:
+${JSON.stringify(lesson)}`;
+}
+
 // Lektion prüfen, damit nur vollständige, nutzbare Inhalte gespeichert werden.
 function validLesson(l: any): string | null {
   if (!l?.title || !Array.isArray(l.sections) || !l.sections.length) return "Erklärung fehlt";
@@ -96,7 +113,15 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: auth } },
     });
     const { data: { user } } = await sb.auth.getUser();
-    if (!user) return json({ error: "Nicht angemeldet" }, 401);
+    // Hintergrund-Aufträge aus der Datenbank (Lektionen vorab schreiben/korrigieren) melden sich mit einem geheimen Schlüssel.
+    let admin: any = null, isJob = false;
+    const jobToken = req.headers.get("x-job-token");
+    if (!user && jobToken) {
+      admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const { data: cfg } = await admin.from("app_config").select("value").eq("key", "job_token").maybeSingle();
+      isJob = !!cfg?.value && cfg.value === jobToken;
+    }
+    if (!user && !isJob) return json({ error: "Nicht angemeldet" }, 401);
 
     const key = Deno.env.get("ANTHROPIC_API_KEY");
     if (!key) return json({ error: "ANTHROPIC_API_KEY ist in Supabase noch nicht hinterlegt" }, 500);
@@ -106,11 +131,36 @@ Deno.serve(async (req) => {
     if (mode === "translate" && !String(body.text || "").trim()) return json({ error: "Kein Text" }, 400);
     if ((mode === "topic" || mode === "conversation") && !String(body.topic || "").trim()) return json({ error: "Kein Thema" }, 400);
 
-    let admin: any = null;
+    if (isJob && mode !== "lesson" && mode !== "review") return json({ error: "Nicht erlaubt" }, 403);
+    if (mode === "review") {
+      const t = topicById(body.topic_id);
+      if (!t) return json({ error: "Unbekanntes Thema" }, 400);
+      body.native_lang = String(body.native_lang || "de").slice(0, 8);
+      admin = admin || createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const { data: row } = await admin.from("grammar_lessons").select("content, model, reviewed").eq("topic_id", t.id).eq("native_lang", body.native_lang).maybeSingle();
+      if (!row) return json({ error: "Lektion fehlt" }, 404);
+      if (row.reviewed) return json({ result: row.content, reviewed: true });
+      const nat = String(body.native_name || LANG[body.native_lang] || body.native_lang);
+      const rmodel = Deno.env.get("ANTHROPIC_LESSON_MODEL") || "claude-opus-5-5";
+      const rr = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({ model: rmodel, max_tokens: 10000, system: SYSTEM, messages: [{ role: "user", content: reviewPrompt(t, row.content, nat) }] }),
+      });
+      const rd = await rr.json();
+      if (!rr.ok) return json({ error: rd?.error?.message || `Claude-Fehler ${rr.status}` }, 502);
+      const rt: string = rd.content?.find((c: any) => c.type === "text")?.text ?? "";
+      const fixed = JSON.parse(rt.slice(rt.indexOf("{"), rt.lastIndexOf("}") + 1));
+      const bad = validLesson(fixed);
+      if (bad) return json({ error: `Korrektur unvollständig (${bad})` }, 502);
+      if (fixed.exercises.length !== row.content.exercises.length) return json({ error: "Korrektur hat die Übungen verändert" }, 502);
+      await admin.from("grammar_lessons").update({ content: fixed, reviewed: true, model: `${row.model} + Lektorat ${rmodel}` }).eq("topic_id", t.id).eq("native_lang", body.native_lang);
+      return json({ result: fixed, reviewed: true });
+    }
     if (mode === "lesson") {
       if (!topicById(body.topic_id)) return json({ error: "Unbekanntes Thema" }, 400);
       body.native_lang = String(body.native_lang || "de").slice(0, 8);
-      admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      admin = admin || createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
       const { data: cached } = await admin.from("grammar_lessons").select("content").eq("topic_id", body.topic_id).eq("native_lang", body.native_lang).maybeSingle();
       if (cached) return json({ result: cached.content, cached: true });
     }
