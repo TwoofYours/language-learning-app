@@ -1,6 +1,9 @@
 // Edge Function "ai": Übersetzen, Themen-Sätze und Gespräche mit Claude erzeugen.
-// Secrets: ANTHROPIC_API_KEY (Pflicht), ANTHROPIC_MODEL (optional, Standard claude-haiku-5-5)
+// Modus "lesson": Grammatik-Lektion für den Bereich „Grundlagen“ – einmal erzeugt, dann für alle gespeichert.
+// Secrets: ANTHROPIC_API_KEY (Pflicht), ANTHROPIC_MODEL (optional, Standard claude-haiku-5-5),
+//          ANTHROPIC_LESSON_MODEL (optional, Standard claude-sonnet-5-5 – Lektionen sollen besonders sorgfältig sein)
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { CURRICULUM, topicById } from "./curriculum.js";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -49,7 +52,40 @@ Alle folgenden Beiträge sind die natürliche Fortsetzung: die Antwort darauf, R
 Markiere diesen einen Beitrag mit "is_seed": true.
 ` : ""}Gib zurück: {"title": "kurzer Titel auf ${nat}", "turns": [{"speaker": "A" oder "B", "native_text": "...", "foreign_text": "...", "explanation": "kurz auf ${nat} oder leer"${b.seed_native ? ', "is_seed": false' : ""}}]}`;
   }
+  if (mode === "lesson") {
+    const t = topicById(b.topic_id)!, c = CURRICULUM[t.id.split("-")[0]];
+    const levelTopics = c.topics.filter((x: any) => x.level === t.level).map((x: any) => x.title).join("; ");
+    return `Schreibe eine Grammatik-Lektion für ein Lehrbuch: ${c.name}, Niveau ${t.level} des Gemeinsamen Europäischen Referenzrahmens.
+Thema: "${t.title}".
+Richte dich bei Umfang und Tiefe nach ${c.source}: Behandle nur, was dort auf Niveau ${t.level} zu diesem Thema gehört. Was erst später kommt, höchstens als kurzer Ausblick.
+Andere Themen dieses Niveaus (nicht hier behandeln): ${levelTopics}.
+Sprachvarietät: ${c.variety}.
+Die Erklärungen schreibst du auf ${nat} (Muttersprache der Lernenden), klar, freundlich und präzise, wie in einem guten Schulbuch. Beispiele und Übungen auf ${c.name}, mit Wortschatz passend zu ${t.level}.
+Alles muss sprachlich korrekt sein; im Zweifel ein einfacheres, eindeutig richtiges Beispiel wählen.
+Übungen: eindeutig lösbar. Typ "gap": ein Satz mit genau einer Lücke ___, Lösung ein Wort oder eine kurze Wortgruppe; gleichwertige richtige Lösungen in "accept". Typ "choice": 3 Optionen, genau eine richtig.
+Gib zurück:
+{"title": "Titel auf ${nat}",
+ "summary": "1-2 Sätze: worum es geht und wofür man es braucht",
+ "sections": [{"heading": "...", "text": "Erklärung; **fett** erlaubt; Zeilenumbrüche mit \\n", "table": {"head": ["..."], "rows": [["..."]]} oder null}],
+ "examples": [{"foreign": "Satz auf ${c.name}", "native": "Übersetzung auf ${nat}", "note": "kurzer Hinweis oder leer"}],
+ "pitfalls": ["typischer Fehler und wie man ihn vermeidet"],
+ "exercises": [{"type": "gap", "prompt": "Satz auf ${c.name} mit ___", "hint": "Übersetzung oder Hinweis auf ${nat}", "answer": "...", "accept": ["..."], "explanation": "kurz, warum"},
+               {"type": "choice", "prompt": "Satz mit ___", "hint": "...", "options": ["...", "...", "..."], "answer": "eine der Optionen", "explanation": "..."}]}
+2-4 Abschnitte mit Tabellen, wo sie helfen (z. B. Konjugation). 6-8 Beispiele. 2-4 typische Fehler. 12 Übungen, gemischt, vom Leichten zum Schweren.`;
+  }
   throw new Error("unbekannter Modus");
+}
+
+// Lektion prüfen, damit nur vollständige, nutzbare Inhalte gespeichert werden.
+function validLesson(l: any): string | null {
+  if (!l?.title || !Array.isArray(l.sections) || !l.sections.length) return "Erklärung fehlt";
+  if (!Array.isArray(l.exercises) || l.exercises.length < 6) return "zu wenige Übungen";
+  for (const e of l.exercises) {
+    if (!e.prompt || !e.answer) return "Übung unvollständig";
+    if (e.type === "choice" && !(Array.isArray(e.options) && e.options.includes(e.answer))) return "Auswahl-Übung ohne richtige Option";
+    if (e.type === "gap" && !String(e.prompt).includes("___")) return "Lücken-Übung ohne Lücke";
+  }
+  return null;
 }
 
 Deno.serve(async (req) => {
@@ -68,14 +104,24 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const mode = String(body.mode || "translate");
     if (mode === "translate" && !String(body.text || "").trim()) return json({ error: "Kein Text" }, 400);
-    if (mode !== "translate" && !String(body.topic || "").trim()) return json({ error: "Kein Thema" }, 400);
+    if ((mode === "topic" || mode === "conversation") && !String(body.topic || "").trim()) return json({ error: "Kein Thema" }, 400);
+
+    let admin: any = null;
+    if (mode === "lesson") {
+      if (!topicById(body.topic_id)) return json({ error: "Unbekanntes Thema" }, 400);
+      body.native_lang = String(body.native_lang || "de").slice(0, 8);
+      admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const { data: cached } = await admin.from("grammar_lessons").select("content").eq("topic_id", body.topic_id).eq("native_lang", body.native_lang).maybeSingle();
+      if (cached) return json({ result: cached.content, cached: true });
+    }
+    const model = mode === "lesson" ? (Deno.env.get("ANTHROPIC_LESSON_MODEL") || "claude-sonnet-5-5") : (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5");
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
-        model: Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5",
-        max_tokens: mode === "translate" ? 600 : 3000,
+        model,
+        max_tokens: mode === "translate" ? 600 : mode === "lesson" ? 8000 : 3000,
         system: SYSTEM,
         messages: [{ role: "user", content: prompt(mode, body) }],
       }),
@@ -86,7 +132,13 @@ Deno.serve(async (req) => {
     const text: string = data.content?.find((c: any) => c.type === "text")?.text ?? "";
     const start = text.indexOf("{"), end = text.lastIndexOf("}");
     if (start < 0 || end < 0) return json({ error: "Antwort war kein JSON" }, 502);
-    return json({ result: JSON.parse(text.slice(start, end + 1)), usage: data.usage });
+    const result = JSON.parse(text.slice(start, end + 1));
+    if (mode === "lesson") {
+      const bad = validLesson(result);
+      if (bad) return json({ error: `Lektion unvollständig (${bad}) – bitte nochmal versuchen` }, 502);
+      await admin.from("grammar_lessons").upsert({ topic_id: body.topic_id, native_lang: body.native_lang, content: result, model });
+    }
+    return json({ result, usage: data.usage });
   } catch (e) {
     return json({ error: String((e as Error).message || e) }, 500);
   }

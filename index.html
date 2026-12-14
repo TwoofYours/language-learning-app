@@ -142,6 +142,17 @@ h3{font-size:15px;font-weight:600;margin:2px 0 10px}
 .pw span{padding:1px 3px;border-radius:5px;margin-right:2px}
 .pw .ok{background:var(--oks);color:var(--ok)}.pw .near{background:var(--warns);color:var(--warn)}.pw .miss{background:var(--bads);color:var(--bad)}
 .score{font-size:22px;font-weight:600;letter-spacing:-.02em}
+nav.tabs button{font-size:10px;letter-spacing:.04em}
+table.gt{border-collapse:collapse;width:100%;font-size:15px}
+table.gt th{text-align:left;font-size:12px;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+table.gt td{padding:7px 8px;border-bottom:1px solid var(--line)}
+table.gt tr:last-child td{border-bottom:0}
+table.gt td.fg{font-family:var(--serif);font-size:17px;color:var(--y)}
+.gap{display:inline-block;min-width:3.2em;border-bottom:2px solid var(--y);padding:0 4px;border-radius:4px 4px 0 0}
+.gap.right{background:var(--oks);color:var(--ok);border-color:var(--ok)}.gap.near{background:var(--warns);color:var(--warn);border-color:var(--warn)}.gap.fix{background:var(--bads);color:var(--bad);border-color:var(--bad)}
+.verdict{margin-top:14px;padding:10px 12px;border-radius:12px;font-weight:500;animation:fade .25s var(--ease)}
+.verdict.right{background:var(--oks);color:var(--ok)}.verdict.near{background:var(--warns);color:var(--warn)}.verdict.wrong{background:var(--bads);color:var(--bad)}
+.choices{display:grid;gap:8px}.choices .btn{font-family:var(--serif);font-size:18px;font-weight:400}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media (max-width:400px){.pill{font-size:13px;padding:4px 10px}.face .prompt,.face .answer{font-size:23px}.title{font-size:23px}}
 </style>
@@ -157,12 +168,14 @@ h3{font-size:15px;font-weight:600;margin:2px 0 10px}
 <nav class="tabs" id="tabs" hidden>
   <button data-tab="sammeln"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>SAMMELN</button>
   <button data-tab="lernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5" stroke-linecap="round"/></svg>LERNEN</button>
+  <button data-tab="grundlagen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5z"/><path d="M12 6.5V19"/></svg>GRUNDLAGEN</button>
   <button data-tab="sammlung"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h9a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h9"/></svg>SAMMLUNG</button>
 </nav>
 <div id="sheet"></div>
 <script src="lib-supabase.js"></script>
 <script type="module">
 import { pickNext, nextLevel, advanceRequeue, dialogOrder, canResume, compareSpeech, REQUEUE_AFTER } from "./learn.js";
+import { CURRICULUM, LEVELS, topicById, checkAnswer } from "./grammar.js";
 
 // ---------- Konfiguration (für die spätere Zusammenführung mit dem Portal nur hier ändern) ----------
 const SUPABASE_URL = "https://qlqjomlidjcpwxqufuyh.supabase.co";
@@ -280,7 +293,8 @@ async function flushOutbox() {
   try {
     let box = store.get(outboxKey(), []);
     while (box.length) {
-      const { error } = await sb.rpc("rate_sentence", box[0]);
+      const it = box[0];
+      const { error } = it.fn ? await sb.rpc(it.fn, it.args) : await sb.rpc("rate_sentence", it);
       if (error && isNetErr(error)) break;
       if (error) console.warn("Nachreichen übersprungen", error);
       box = box.slice(1); store.set(outboxKey(), box);
@@ -372,7 +386,7 @@ function render() {
   if (!S.ready) { main.innerHTML = `<div class="card"><div class="skeleton" style="width:60%"></div><div class="skeleton"></div><div class="skeleton" style="width:80%"></div></div>`; return; }
   const v = document.createElement("div"); v.className = "view";
   main.replaceChildren(v);
-  if (S.tab === "sammeln") renderCollect(v); else if (S.tab === "lernen") renderLearn(v); else renderLibrary(v);
+  if (S.tab === "sammeln") renderCollect(v); else if (S.tab === "lernen") renderLearn(v); else if (S.tab === "grundlagen") renderGrammar(v); else renderLibrary(v);
   autosize(v);
 }
 // Nach Hintergrund-Änderungen (z. B. Audio fertig) nur Anzeigen auffrischen, keine Eingaben stören.
@@ -479,7 +493,7 @@ function openPairSheet(first) {
     if (!f || n === f) return;
     S.native = n; S.foreign = f; store.set("native", n); store.set("foreign", f);
     store.set("pairs", [`${n}-${f}`, ...store.get("pairs", []).filter((p) => p !== `${n}-${f}`)].slice(0, 6));
-    closeSheet(); S.learn = { running: false }; S.collect = { mode: S.collect.mode, busy: false };
+    closeSheet(); S.learn = { running: false }; S.collect = { mode: S.collect.mode, busy: false }; G.loadedFor = null; G.topic = null; G.practice = null; G.progress = new Map(); G.step = 0;
     S.ready = useSnap(); render(); await reload();
   };
   draw();
@@ -648,7 +662,9 @@ function speakBox() {
   const r = P.result;
   return `<div class="speak" id="speak"><div class="row">
       <button class="mic ${P.rec ? "rec" : ""}" id="mic" aria-label="${P.rec ? "Aufnahme beenden" : "Nachsprechen"}">${P.rec ? `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>` : micSvg}</button>
-      <div class="grow small">${P.busy ? '<span class="muted">Wird ausgewertet …</span>' : P.rec ? "<b>Ich höre zu …</b> Tippe nochmal, wenn du fertig bist." : r ? `<span class="score">${r.score} %</span> <span class="muted">getroffen</span>` : `<b>Nachsprechen</b><br><span class="muted">Sprich den Satz auf ${esc(lname(S.foreign))} und lass ihn prüfen.</span>`}</div>
+      <div class="grow small">${P.busy ? '<span class="muted">Wird ausgewertet …</span>' : P.rec ? "<b>Ich höre zu …</b> Tippe nochmal, wenn du fertig bist." : r ? `<span class="score">${r.score} %</span> <span class="muted">getroffen</span>`
+        : S.learn.revealed ? `<b>Nachsprechen</b><br><span class="muted">Sprich den Satz auf ${esc(lname(S.foreign))} und lass ihn prüfen.</span>`
+        : `<b>Erst sprechen?</b><br><span class="muted">Sag die Antwort auf ${esc(lname(S.foreign))} – oder deck einfach auf.</span>`}</div>
       ${P.url && !P.rec ? `<button class="btn ghost" id="myrec">▶ Ich</button>` : ""}
     </div>
     ${r ? `<div class="pw" style="margin-top:10px">${r.words.map((x) => `<span class="${x.ok ? "ok" : x.near ? "near" : "miss"}">${esc(x.w)}</span>`).join(" ")}</div>
@@ -693,7 +709,12 @@ function wireSpeak(root, cur) {
           if (error || data?.error) throw new Error(data?.error || (await errDetail(error)) || error.message);
           P.heard = data.text; P.result = compareSpeech(cur.foreign_text, data.text);
         } catch (err) { fail(err); }
-        P.busy = false; refreshSpeak(cur);
+        P.busy = false;
+        // Vor dem Aufdecken gesprochen: Karte jetzt umdrehen und das Ergebnis neben der Lösung zeigen.
+        if (P.result && !S.learn.revealed && S.learn.running) {
+          if (S.learn.session.view === "dialog") { S.learn.revealed = true; render(); }
+          else reveal(cur, selection().direction === "native_to_foreign");
+        } else refreshSpeak(cur);
       };
       rec.start();
       P.timer = setTimeout(() => P.rec === rec && rec.stop(), 15000); // Sicherheitsstopp nach 15 Sekunden
@@ -901,7 +922,7 @@ function reveal(s, fw) {
 }
 function controls(n, dialog) {
   const L = S.learn;
-  if (!L.revealed) return `<div id="ctl"><button class="btn block" id="rev">Aufdecken</button></div>`;
+  if (!L.revealed) return `<div id="ctl">${speakBox()}<button class="btn block" id="rev">Aufdecken</button></div>`;
   return `<div id="ctl" style="animation:fade .25s var(--ease)">
     ${speakBox()}
     ${dialog ? "" : `<label class="toggle"><input type="checkbox" class="switch" id="rq" ${L.requeueWanted ? "checked" : ""} ${n <= 1 ? "disabled" : ""}> Nochmal zeigen${n <= 1 ? ` <span class="small muted">– nur ein Satz im Bereich</span>` : ""}</label>`}
@@ -1172,6 +1193,202 @@ function openCollection(cid, adding = false, q = "") {
     if (error) return fail(error);
     S.collections = S.collections.filter((x) => x.id !== cid); saveSnap(); closeSheet(); render(); flash("Sammlung archiviert.");
   };
+}
+
+// =====================================================================
+// GRUNDLAGEN: Grammatik nach Niveau, eigene Lektionen und Übungen (getrennt von den Sätzen)
+// =====================================================================
+const G = { level: store.get("glevel", "A1"), topic: null, progress: new Map(), step: 0, loadedFor: null, loading: false, practice: null, lessonBusy: false };
+const VOICE_LANG = { es: "es-ES", en: "en-GB", fr: "fr-FR", de: "de-DE" };
+const lessonKey = (id) => `lesson:${id}:${S.native}`;
+const md = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\\n|\n/g, "<br>");
+function say(text, lang) {
+  // Beispiele liest die Gerätestimme vor (kostenlos, auch offline). Sätze mit Charlie gibt es über „+ Als Satz“.
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = VOICE_LANG[lang] || lang; u.rate = 0.9;
+    const v = speechSynthesis.getVoices().find((x) => x.lang?.toLowerCase().startsWith(u.lang.toLowerCase().slice(0, 2)));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+const gSnapKey = () => `gsnap:${S.user?.id}:${S.foreign}`;
+async function loadGrammar() {
+  if (G.loadedFor === S.foreign || G.loading) return;
+  G.loading = true;
+  const snap = store.get(gSnapKey());
+  if (snap) { G.progress = new Map(snap.progress.map((p) => [p.exercise_id, p])); G.step = snap.step || 0; }
+  try {
+    const [pr, pf] = await Promise.all([
+      sb.from("exercise_progress").select("*").eq("lang", S.foreign),
+      sb.from("grammar_profiles").select("step_counter").eq("lang", S.foreign).maybeSingle(),
+    ]);
+    if (pr.error) throw pr.error;
+    G.progress = new Map(pr.data.map((p) => [p.exercise_id, p]));
+    G.step = Math.max(pf.data?.step_counter || 0, G.step);
+    saveGSnap();
+  } catch (e) { if (!isNetErr(e)) fail(e); }
+  G.loadedFor = S.foreign; G.loading = false;
+  if (S.tab === "grundlagen" && !G.practice) render();
+}
+function saveGSnap() { store.set(gSnapKey(), { progress: [...G.progress.values()], step: G.step }); }
+const exIds = (topicId) => { const l = store.get(lessonKey(topicId)); return l ? l.exercises.map((_, i) => `${topicId}#${i}`) : []; };
+function topicState(t) {
+  const ids = exIds(t.id);
+  if (!ids.length) return { label: "Neu", cls: "" };
+  const seen = ids.filter((i) => G.progress.has(i));
+  const solid = ids.filter((i) => (G.progress.get(i)?.level || 0) >= 2);
+  if (solid.length === ids.length) return { label: "✓ sitzt", cls: "b-ok" };
+  if (!seen.length) return { label: "Gelesen", cls: "" };
+  return { label: `${seen.length}/${ids.length} geübt`, cls: "b-ki" };
+}
+
+function renderGrammar(main) {
+  const C = CURRICULUM[S.foreign];
+  if (!C) {
+    main.innerHTML = `<p class="title">Grundlagen</p><div class="card empty">Grammatik-Lektionen gibt es bisher für Spanisch, Deutsch, Englisch und Französisch.<br>Für ${esc(lname(S.foreign))} folgen sie später.</div>`;
+    return;
+  }
+  loadGrammar();
+  if (G.practice) return renderPractice(main);
+  if (G.topic) return renderLesson(main, topicById(G.topic));
+  const list = C.topics.filter((t) => t.level === G.level);
+  const opened = list.filter((t) => exIds(t.id).length);
+  main.innerHTML = `
+  <p class="title">Grundlagen ${esc(C.name)}</p>
+  <p class="sub">Grammatik Schritt für Schritt, nach den Niveaus des Europäischen Referenzrahmens. Themen orientiert am ${esc(C.source)}.</p>
+  <div class="seg">${LEVELS.map((l) => `<button data-lv="${l}" class="${l === G.level ? "on" : ""}">${l}</button>`).join("")}</div>
+  ${opened.length > 1 ? `<button class="btn sec block" id="mix" style="margin-bottom:12px">Alle geöffneten ${G.level}-Themen gemischt üben</button>` : ""}
+  <div class="card"><div class="list">${list.map((t, i) => { const st = topicState(t); return `
+    <div class="item row" data-topic="${t.id}"><span class="muted small" style="width:22px">${i + 1}</span><div class="grow">${esc(store.get(lessonKey(t.id))?.title || t.title)}</div><span class="badge ${st.cls}">${st.label}</span></div>`; }).join("")}</div></div>`;
+  $$("[data-lv]", main).forEach((b) => b.onclick = () => { G.level = b.dataset.lv; store.set("glevel", G.level); render(); });
+  $$("[data-topic]", main).forEach((el) => el.onclick = () => { G.topic = el.dataset.topic; render(); scrollTo(0, 0); });
+  $("#mix", main) && ($("#mix", main).onclick = () => startPractice(opened.map((t) => t.id)));
+}
+
+async function fetchLesson(t) {
+  G.lessonBusy = true; render();
+  try { const l = await ai({ mode: "lesson", topic_id: t.id }); store.set(lessonKey(t.id), l); }
+  catch (e) { fail(e); }
+  G.lessonBusy = false;
+  if (G.topic === t.id) render();
+}
+function renderLesson(main, t) {
+  const l = store.get(lessonKey(t.id));
+  const back = `<button class="btn ghost" id="gback" style="padding-left:0">← Alle ${t.level}-Themen</button>`;
+  if (!l) {
+    main.innerHTML = back + `<p class="title">${esc(t.title)}</p>
+      <div class="card">${G.lessonBusy ? `<p class="muted" style="margin-top:0">Die Lektion wird geschrieben. Das passiert nur beim ersten Öffnen und dauert etwa eine Minute.</p>
+        <div class="skeleton" style="width:70%"></div><div class="skeleton"></div><div class="skeleton" style="width:85%"></div><div class="skeleton" style="width:60%"></div>`
+        : `<p class="muted" style="margin-top:0">${navigator.onLine ? "Diese Lektion ist noch nicht geladen." : "Offline – diese Lektion ist noch nicht auf dem Gerät."}</p><button class="btn block" id="gload" ${navigator.onLine ? "" : "disabled"}>Lektion laden</button>`}</div>`;
+    $("#gback", main).onclick = () => { G.topic = null; render(); };
+    $("#gload", main) && ($("#gload", main).onclick = () => fetchLesson(t));
+    if (!G.lessonBusy && navigator.onLine && !G.autoTried?.[t.id]) { G.autoTried = { ...(G.autoTried || {}), [t.id]: 1 }; fetchLesson(t); }
+    return;
+  }
+  const n = l.exercises.length;
+  main.innerHTML = back + `
+    <p class="title">${esc(l.title)}</p>
+    <p class="sub">${esc(t.level)} · ${esc(l.summary || "")}</p>
+    <button class="btn block" id="gpractice" style="margin-bottom:14px">Üben · ${n} Aufgaben</button>
+    ${(l.sections || []).map((s) => `<div class="card"><h3>${esc(s.heading)}</h3><div style="line-height:1.55">${md(s.text)}</div>
+      ${s.table?.rows?.length ? `<div style="overflow-x:auto;margin-top:12px"><table class="gt">${s.table.head?.length ? `<thead><tr>${s.table.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>` : ""}<tbody>${s.table.rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? "fg" : ""}">${md(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</div>`).join("")}
+    ${l.examples?.length ? `<div class="card"><h3>Beispiele</h3><div class="list">${l.examples.map((e, i) => `<div class="item row" style="cursor:default;align-items:flex-start">
+      <div class="grow"><div class="t">${esc(e.foreign)}</div><div class="small">${esc(e.native)}</div>${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ""}</div>
+      <button class="btn ghost" data-say="${i}" aria-label="Vorlesen">🔈</button><button class="btn ghost" data-take="${i}" aria-label="Als Satz übernehmen">＋</button></div>`).join("")}</div>
+      <p class="small muted" style="margin:6px 0 0">🔈 liest mit der Stimme deines Geräts vor. Mit ＋ wird das Beispiel ein Lernsatz mit Audio von Charlie.</p></div>` : ""}
+    ${l.pitfalls?.length ? `<div class="card" style="background:var(--warns);border-color:transparent"><h3 style="color:var(--warn)">Typische Fehler</h3>${l.pitfalls.map((p) => `<p style="margin:6px 0">${md(p)}</p>`).join("")}</div>` : ""}
+    <button class="btn block" id="gpractice2">Üben · ${n} Aufgaben</button>`;
+  $("#gback", main).onclick = () => { G.topic = null; render(); };
+  [$("#gpractice", main), $("#gpractice2", main)].forEach((b) => b.onclick = () => startPractice([t.id]));
+  $$("[data-say]", main).forEach((b) => b.onclick = () => say(l.examples[+b.dataset.say].foreign, S.foreign));
+  $$("[data-take]", main).forEach((b) => b.onclick = async () => {
+    const e = l.examples[+b.dataset.take];
+    if (S.sentences.some((s) => s.foreign_text === e.foreign)) return flash("Den Satz hast du schon.");
+    b.disabled = true;
+    try { const [s] = await insertSentences([{ native_text: e.native, foreign_text: e.foreign, explanation: e.note || null, category: "Grammatik", subcategory: t.title, source: "import", ai_generated: true }]);
+      flash("Als Lernsatz übernommen."); b.textContent = "✓"; requestAudio(s); }
+    catch (err) { fail(err); b.disabled = false; }
+  });
+}
+
+// ---------- Üben ----------
+function startPractice(topicIds) {
+  const items = [];
+  for (const id of topicIds) { const l = store.get(lessonKey(id)); l?.exercises.forEach((e, i) => items.push({ ...e, id: `${id}#${i}`, topic: id })); }
+  if (!items.length) return;
+  G.practice = { items, done: 0, right: 0, total: Math.min(items.length, 12), cur: null, result: null, given: "", lastId: null, topicIds };
+  nextExercise(); render(); scrollTo(0, 0);
+}
+function nextExercise() {
+  const P = G.practice;
+  const pick = pickNext({ sentences: P.items.map((e) => ({ id: e.id, status: "lernbereit" })), progress: G.progress, requeue: [], step: G.step, cardsDone: P.done, lastId: P.lastId });
+  P.cur = P.items.find((e) => e.id === pick?.id) || null; P.result = null; P.given = "";
+  P.order = P.cur?.type === "choice" ? [...P.cur.options].sort(() => Math.random() - 0.5) : null;
+}
+function filled(ex, word, cls) {
+  const parts = esc(ex.prompt).split("___");
+  return parts.length > 1 ? parts.join(`<span class="gap ${cls}">${esc(word)}</span>`) : esc(ex.prompt);
+}
+function renderPractice(main) {
+  const P = G.practice;
+  if (P.finished || !P.cur) {
+    const pct = P.done ? Math.round((P.right / P.done) * 100) : 0;
+    main.innerHTML = `<div class="card empty" style="animation:inC .4s var(--ease)"><div style="font-size:34px">${pct >= 80 ? "🎉" : pct >= 50 ? "👍" : "💪"}</div>
+      <b>${P.right} von ${P.done} richtig</b><br><span class="small">Was noch nicht sitzt, kommt beim nächsten Üben öfter dran.</span>
+      <div style="height:16px"></div><div class="row" style="justify-content:center"><button class="btn" id="again">Nochmal üben</button><button class="btn sec" id="gdone">Fertig</button></div></div>`;
+    $("#again", main).onclick = () => startPractice(P.topicIds);
+    $("#gdone", main).onclick = () => { G.practice = null; render(); };
+    return;
+  }
+  const ex = P.cur, r = P.result;
+  const prompt = r ? filled(ex, r === "right" ? (P.given || ex.answer) : ex.answer, r === "wrong" ? "fix" : r) : filled(ex, "      ", "");
+  main.innerHTML = `
+    <div class="row" style="margin:4px 0 6px"><span class="grow small muted">Aufgabe ${P.done + 1} von ${P.total} · ${esc(topicById(ex.topic)?.level || "")}</span><button class="btn ghost" id="gend">Beenden</button></div>
+    <div class="progress"><i style="width:${(P.done / P.total) * 100}%"></i></div>
+    <div class="card lcard" style="text-align:left;min-height:200px;animation:inC .35s var(--ease)">
+      <div class="meta">${ex.type === "choice" ? "Wähle die richtige Form" : "Ergänze die Lücke"}</div>
+      <div class="prompt" style="font-size:24px">${prompt}</div>
+      ${ex.hint ? `<div class="small muted" style="margin-top:10px">${esc(ex.hint)}</div>` : ""}
+      ${r ? `<div class="verdict ${r}">${r === "right" ? "Richtig!" : r === "near" ? `Fast – achte auf die Schreibweise: <b>${esc(ex.answer)}</b>` : `Richtig wäre: <b>${esc(ex.answer)}</b>${P.given ? ` <span class="muted">(du: ${esc(P.given)})</span>` : ""}`}</div>
+        ${ex.explanation ? `<div class="small" style="margin-top:8px;line-height:1.5">${md(ex.explanation)}</div>` : ""}` : ""}
+    </div>
+    ${r ? `<div class="row"><button class="btn sec" id="gsay">🔈</button><button class="btn grow" id="gnext">${P.done >= P.total ? "Auswertung" : "Weiter"}</button></div>`
+      : ex.type === "choice" ? `<div class="choices">${P.order.map((o) => `<button class="btn sec" data-opt="${esc(o)}">${esc(o)}</button>`).join("")}</div>`
+      : `<div class="row"><input type="text" id="gin" class="grow big" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Antwort"><button class="btn" id="gcheck">Prüfen</button></div>`}`;
+  $("#gend", main).onclick = () => { G.practice = null; render(); };
+  const check = (given) => {
+    P.given = given.trim(); P.result = checkAnswer(P.given, ex);
+    P.done++; if (P.result === "right") P.right++;
+    rateExercise(ex, P.result);
+    render();
+    if (P.result !== "right") return;
+    navigator.vibrate?.(15);
+  };
+  $("#gin", main) && (setTimeout(() => $("#gin")?.focus(), 50), $("#gin", main).onkeydown = (e) => { if (e.key === "Enter" && e.target.value.trim()) check(e.target.value); });
+  $("#gcheck", main) && ($("#gcheck", main).onclick = () => { const v = $("#gin").value; if (v.trim()) check(v); });
+  $$("[data-opt]", main).forEach((b) => b.onclick = () => check(b.dataset.opt));
+  $("#gsay", main) && ($("#gsay", main).onclick = () => say(ex.prompt.replace("___", ex.answer), S.foreign));
+  $("#gnext", main) && ($("#gnext", main).onclick = () => { P.lastId = ex.id; if (P.done >= P.total) P.finished = true; else nextExercise(); render(); });
+}
+function rateExercise(ex, result) {
+  // Sofort auf dem Gerät übernehmen (auch offline), der Server rechnet dasselbe nach.
+  G.step += 1;
+  const old = G.progress.get(ex.id);
+  G.progress.set(ex.id, { ...(old || { exercise_id: ex.id, lang: S.foreign, repetitions: 0, count_right: 0, count_wrong: 0 }),
+    level: old ? (result === "wrong" ? 0 : result === "right" ? Math.min((old.level || 0) + 1, 5) : old.level) : (result === "right" ? 1 : 0),
+    last_seen_step: G.step, last_result: result, repetitions: (old?.repetitions || 0) + 1 });
+  saveGSnap();
+  const args = { p_event_id: uid(), p_lang: S.foreign, p_exercise_id: ex.id, p_result: result };
+  (async () => {
+    if (!navigator.onLine) throw new Error("offline");
+    const { error } = await sb.rpc("rate_exercise", args);
+    if (error) throw error;
+  })().catch((e) => {
+    if (isNetErr(e) || e.message === "offline") { store.set(outboxKey(), [...store.get(outboxKey(), []), { fn: "rate_exercise", args }]); setOffline(true); }
+    else fail(e);
+  });
 }
 
 // ---------- Start ----------

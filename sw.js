@@ -1,8 +1,8 @@
 // Offline-Speicher.
 // App-Dateien: immer zuerst aus dem Netz (am Zwischenspeicher vorbei), ohne Netz aus dem Speicher.
 // Audios liegen im eigenen Speicher "audio-v1" und bleiben bei App-Updates erhalten.
-const C = 'language-learning-app-v6';
-const APP = ['./', 'index.html', 'learn.js', 'lib-supabase.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const C = 'language-learning-app-v7';
+const APP = ['./', 'index.html', 'learn.js', 'grammar.js', 'lib-supabase.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(APP.map(u => new Request(u, {cache: 'no-cache'})))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== 'audio-v1').map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

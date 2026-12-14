@@ -1,0 +1,292 @@
+// Lehrplan „Grundlagen“: Grammatikthemen je Sprache und Niveau (GER A1–B2).
+// Die Zuordnung der Themen zu den Niveaus orientiert sich an den offiziellen Referenzwerken:
+//   Spanisch:    Plan Curricular del Instituto Cervantes (PCIC), Inventario de Gramática
+//   Deutsch:     Profile Deutsch (Goethe-Institut u. a.) / Rahmencurriculum Integrationskurse
+//   Englisch:    English Grammar Profile (Cambridge University Press & Assessment)
+//   Französisch: Référentiels de niveaux du CECR pour le français (Beacco u. a.)
+// Wird von der App UND von der Edge Function "ai" genutzt (dort als curriculum.js).
+// IDs bleiben stabil: neue Themen nur hinten an eine Liste anhängen, nichts umsortieren.
+
+const T = (lang, level, titles) => titles.map((t, i) => ({ id: `${lang}-${level}-${i + 1}`, level, title: t }));
+
+export const CURRICULUM = {
+  es: {
+    name: "Spanisch",
+    source: "Plan Curricular del Instituto Cervantes",
+    variety: "Spanisch aus Spanien; wo wichtig, Hinweis auf Lateinamerika (z. B. ustedes statt vosotros)",
+    topics: [
+      ...T("es", "A1", [
+        "Aussprache, Betonung und Akzente",
+        "Artikel und Geschlecht der Nomen (el, la, un, una)",
+        "Plural von Nomen und Adjektiven",
+        "Adjektive: Angleichung und Stellung",
+        "Personalpronomen und Anrede (tú, usted, vosotros, ustedes)",
+        "Präsens der regelmäßigen Verben auf -ar, -er, -ir",
+        "ser und estar – Grundlagen",
+        "hay und estar (es gibt / sich befinden)",
+        "Wichtige unregelmäßige Verben im Präsens (tener, ir, hacer, querer, poder)",
+        "Fragewörter und Fragesätze",
+        "Verneinung (no, nunca, nada)",
+        "Possessivbegleiter (mi, tu, su, nuestro …)",
+        "Demonstrativbegleiter (este, ese, aquel)",
+        "gustar und ähnliche Verben",
+        "Zahlen, Uhrzeit und Datum",
+        "Präpositionen a, de, en, con – Grundlagen",
+      ]),
+      ...T("es", "A2", [
+        "Reflexive Verben",
+        "Verben mit Stammwechsel (e→ie, o→ue, e→i)",
+        "Pretérito perfecto (he comido)",
+        "Pretérito indefinido – regelmäßige und wichtige unregelmäßige Verben",
+        "Pretérito imperfecto",
+        "Indefinido oder imperfecto?",
+        "Zukunft mit ir a + Infinitiv",
+        "estar + Gerundio (gerade etwas tun)",
+        "Direkte und indirekte Objektpronomen (lo, la, le …)",
+        "Vergleiche (más/menos … que, tan … como, el más …)",
+        "Bejahter Imperativ (tú, usted, vosotros)",
+        "por und para – Grundlagen",
+        "Indefinitpronomen (algo, nada, alguien, nadie, alguno, ninguno)",
+      ]),
+      ...T("es", "B1", [
+        "Presente de subjuntivo – Bildung",
+        "Subjuntivo nach Wünschen, Gefühlen und Aufforderungen",
+        "Subjuntivo nach Zweifel und Verneinung der Meinung",
+        "Futuro simple",
+        "Condicional simple",
+        "Pluscuamperfecto",
+        "Verneinter Imperativ",
+        "Doppelte Objektpronomen (se lo, me la)",
+        "Relativsätze (que, quien, donde, lo que)",
+        "Bedingungssätze Typ 1 und 2",
+        "Indirekte Rede in der Gegenwart",
+        "ser und estar mit Adjektiven (Bedeutungsunterschiede)",
+        "Unpersönliches se und Passiv mit se",
+      ]),
+      ...T("es", "B2", [
+        "Imperfecto de subjuntivo",
+        "Bedingungssätze Typ 3 (si hubiera …)",
+        "Subjuntivo in Relativsätzen",
+        "Subjuntivo in Temporalsätzen (cuando, hasta que, antes de que)",
+        "Indirekte Rede in der Vergangenheit (Zeitenfolge)",
+        "Verbalperiphrasen (llevar + gerundio, acabar de, volver a, dejar de)",
+        "Passiv mit ser",
+        "Konzessive und konsekutive Konnektoren (aunque, sin embargo, por lo tanto)",
+        "Futur und Konditional der Vermutung",
+        "Futuro perfecto und condicional compuesto",
+        "Hervorhebung (lo que …, es … quien)",
+      ]),
+    ],
+  },
+  de: {
+    name: "Deutsch",
+    source: "Profile Deutsch (Goethe-Institut)",
+    variety: "Standarddeutsch (Deutschland)",
+    topics: [
+      ...T("de", "A1", [
+        "Aussprache, Umlaute und ß",
+        "Artikel und Genus (der, die, das, ein, eine)",
+        "Plural der Nomen",
+        "Personalpronomen und Anrede (du, Sie)",
+        "Präsens der regelmäßigen Verben",
+        "sein und haben",
+        "Unregelmäßige Verben im Präsens (Vokalwechsel)",
+        "Wortstellung: Verb an Position 2",
+        "W-Fragen und Ja/Nein-Fragen",
+        "Verneinung mit nicht und kein",
+        "Akkusativ: Artikel und Pronomen",
+        "Possessivartikel (mein, dein, sein …)",
+        "Modalverben (können, müssen, wollen, möchten)",
+        "Trennbare Verben",
+        "Imperativ",
+        "Präpositionen der Zeit (am, um, im)",
+      ]),
+      ...T("de", "A2", [
+        "Dativ: Artikel und Pronomen",
+        "Wechselpräpositionen (in, auf, an … mit Akkusativ oder Dativ)",
+        "Perfekt mit haben und sein",
+        "Präteritum von sein, haben und den Modalverben",
+        "Reflexive Verben",
+        "Nebensätze mit weil, dass und wenn",
+        "Komparativ und Superlativ",
+        "Adjektivdeklination – Grundlagen",
+        "Konjunktionen und, aber, oder, denn",
+        "Verben mit Dativ",
+        "Zeitangaben mit seit, vor, nach",
+        "Ortsangaben: wo? wohin? woher?",
+      ]),
+      ...T("de", "B1", [
+        "Präteritum der regelmäßigen und unregelmäßigen Verben",
+        "Plusquamperfekt",
+        "Konjunktiv II (würde, hätte, wäre) – Wünsche und Ratschläge",
+        "Relativsätze",
+        "Passiv im Präsens und Präteritum",
+        "Infinitiv mit zu",
+        "Nebensätze mit obwohl, damit, als/wenn, während",
+        "Adjektivdeklination vollständig",
+        "Genitiv",
+        "Verben mit Präpositionen (da- und wo-Wörter)",
+        "Futur I",
+        "n-Deklination",
+      ]),
+      ...T("de", "B2", [
+        "Konjunktiv I und indirekte Rede",
+        "Konjunktiv II der Vergangenheit",
+        "Passiv mit Modalverben und Zustandspassiv",
+        "Partizipien als Adjektive (erweitertes Attribut)",
+        "Nominalisierung",
+        "Zweiteilige Konnektoren (sowohl … als auch, weder … noch, je … desto)",
+        "Modalpartikeln (doch, mal, ja, eben)",
+        "Präpositionen mit Genitiv (wegen, trotz, während)",
+        "Futur II und Vermutungen",
+        "Relativsätze mit wer, was und wo(r)-",
+      ]),
+    ],
+  },
+  en: {
+    name: "Englisch",
+    source: "English Grammar Profile (Cambridge)",
+    variety: "Britisches Englisch; wo wichtig, Hinweis auf amerikanisches Englisch",
+    topics: [
+      ...T("en", "A1", [
+        "Artikel a, an, the",
+        "Plural und unzählbare Nomen",
+        "Personalpronomen und Possessivbegleiter",
+        "to be",
+        "Present simple",
+        "have und have got",
+        "there is und there are",
+        "Fragen und Verneinung mit do und does",
+        "can und can't",
+        "Present continuous",
+        "Imperativ",
+        "Präpositionen der Zeit und des Ortes (in, on, at)",
+        "this, that, these, those",
+      ]),
+      ...T("en", "A2", [
+        "Past simple – regelmäßige und unregelmäßige Verben",
+        "Past continuous",
+        "Present perfect – Grundlagen",
+        "Zukunft mit going to und will",
+        "Komparativ und Superlativ",
+        "some, any, much, many, a lot of",
+        "Häufigkeitsadverbien (always, often, never …)",
+        "must, have to, should",
+        "Objektpronomen",
+        "Possessiv mit 's",
+        "Verben mit -ing oder to-Infinitiv – Grundlagen",
+        "Fragewörter und Fragebildung",
+      ]),
+      ...T("en", "B1", [
+        "Present perfect oder past simple?",
+        "Present perfect continuous",
+        "Past perfect",
+        "Bedingungssätze Typ 0, 1 und 2",
+        "Passiv im Präsens und in der Vergangenheit",
+        "Relativsätze (who, which, that, where)",
+        "Indirekte Rede – Grundlagen",
+        "used to",
+        "Modalverben der Wahrscheinlichkeit (might, may, could, must)",
+        "Gerund oder Infinitiv?",
+        "Question tags",
+        "Häufige Phrasal Verbs",
+      ]),
+      ...T("en", "B2", [
+        "Bedingungssätze Typ 3 und Mischformen",
+        "wish und if only",
+        "Past perfect continuous",
+        "Future continuous und future perfect",
+        "Passiv in allen Zeiten und have something done",
+        "Indirekte Rede: Zeitenverschiebung und Fragen",
+        "Modalverben in der Vergangenheit (should have, might have)",
+        "Notwendige und nicht notwendige Relativsätze",
+        "Betonung und Inversion – Grundlagen",
+        "Konnektoren (although, despite, whereas)",
+      ]),
+    ],
+  },
+  fr: {
+    name: "Französisch",
+    source: "Référentiels de niveaux du CECR pour le français",
+    variety: "Französisch aus Frankreich",
+    topics: [
+      ...T("fr", "A1", [
+        "Aussprache, Akzente und Bindung (liaison)",
+        "Artikel und Geschlecht (le, la, les, un, une, des)",
+        "Plural von Nomen und Adjektiven",
+        "Subjektpronomen und Anrede (tu, vous)",
+        "être und avoir",
+        "Präsens der Verben auf -er",
+        "Wichtige unregelmäßige Verben (aller, faire, vouloir, pouvoir)",
+        "Verneinung mit ne … pas",
+        "Fragen (Intonation, est-ce que, Fragewörter)",
+        "Adjektive: Angleichung und Stellung",
+        "Possessivbegleiter (mon, ton, son …)",
+        "Teilungsartikel (du, de la, des)",
+        "Präpositionen bei Orten (à, en, au, aux)",
+        "il y a",
+        "Zahlen, Uhrzeit und Datum",
+      ]),
+      ...T("fr", "A2", [
+        "Passé composé mit avoir",
+        "Passé composé mit être und Angleichung",
+        "Imparfait",
+        "Passé composé oder imparfait?",
+        "Futur proche (aller + Infinitiv)",
+        "Reflexive Verben",
+        "Direkte und indirekte Objektpronomen",
+        "Die Pronomen y und en",
+        "Komparativ und Superlativ",
+        "Imperativ",
+        "Verneinung (ne … plus, jamais, rien, personne)",
+        "Demonstrativbegleiter und -pronomen",
+      ]),
+      ...T("fr", "B1", [
+        "Futur simple",
+        "Conditionnel présent",
+        "Subjonctif présent – Bildung und häufige Auslöser",
+        "Plus-que-parfait",
+        "Relativpronomen qui, que, où, dont",
+        "Bedingungssätze (si + présent / imparfait)",
+        "Indirekte Rede in der Gegenwart",
+        "Stellung mehrerer Pronomen",
+        "Gérondif",
+        "Passiv",
+        "Possessivpronomen (le mien, le tien …)",
+        "Zeitangaben (depuis, il y a, pendant)",
+      ]),
+      ...T("fr", "B2", [
+        "Subjonctif nach Konjunktionen (bien que, pour que, avant que)",
+        "Conditionnel passé und Bedingungssätze Typ 3",
+        "Indirekte Rede in der Vergangenheit",
+        "Relativpronomen lequel, auquel, duquel",
+        "Partizipien und Partizipialsätze",
+        "Futur antérieur",
+        "Hervorhebung (c'est … qui / que)",
+        "Konnektoren (pourtant, en revanche, alors que)",
+        "Passé simple erkennen",
+        "Angleichung des Partizips – Sonderfälle",
+      ]),
+    ],
+  },
+};
+
+export const LEVELS = ["A1", "A2", "B1", "B2"];
+export const topicById = (id) => {
+  const lang = String(id).split("-")[0];
+  return CURRICULUM[lang]?.topics.find((t) => t.id === id) || null;
+};
+
+// ---------- Antworten prüfen ----------
+const clean = (s) => String(s ?? "").toLocaleLowerCase().normalize("NFKC").replace(/[’`´]/g, "'")
+  .replace(/[.,;:!?¡¿"“”„«»()]/g, " ").replace(/\s+/g, " ").trim();
+const noAccents = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/ß/g, "ss");
+/** "right" = richtig, "near" = nur Akzent/Umlaut falsch, "wrong" = falsch */
+export function checkAnswer(given, ex) {
+  const g = clean(given);
+  if (!g) return "wrong";
+  const ok = [ex.answer, ...(ex.accept || [])].map(clean);
+  if (ok.includes(g)) return "right";
+  if (ok.map(noAccents).includes(noAccents(g))) return "near";
+  return "wrong";
+}
