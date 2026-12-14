@@ -42,8 +42,10 @@ Gib zurück: {"sentences": [{"native_text": "...", "foreign_text": "...", "expla
     const n = Math.min(Math.max(Number(b.count) || 8, 2), 20);
     return `Schreibe ein realistisches Gespräch mit ${n} Beiträgen in ${fgn} zur Situation "${b.topic}", für Lernende mit Muttersprache ${nat}.
 Niveau: ${b.level || "A2-B1"}. Zwei Sprecher, abwechselnd, kurze natürliche Beiträge.
-${b.seed_native ? `Das Gespräch muss genau diesen Satz als einen Beitrag enthalten, an einer natürlichen Stelle und unverändert:
+${b.seed_native ? `Das Gespräch dreht sich um genau diesen Satz und enthält ihn unverändert als einen Beitrag:
 ${nat}: "${String(b.seed_native).slice(0, 300)}" / ${fgn}: "${String(b.seed_foreign || "").slice(0, 300)}"
+Der Satz steht als 1. oder spätestens 2. Beitrag. Davor höchstens ein kurzer Einstieg (z. B. eine Begrüßung), nichts weiter erfinden.
+Alle folgenden Beiträge sind die natürliche Fortsetzung: die Antwort darauf, Rückfragen und wie es weitergeht.
 Markiere diesen einen Beitrag mit "is_seed": true.
 ` : ""}Gib zurück: {"title": "kurzer Titel auf ${nat}", "turns": [{"speaker": "A" oder "B", "native_text": "...", "foreign_text": "...", "explanation": "kurz auf ${nat} oder leer"${b.seed_native ? ', "is_seed": false' : ""}}]}`;
   }

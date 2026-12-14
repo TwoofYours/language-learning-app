@@ -613,6 +613,12 @@ async function generateConvo() {
   try {
     C.convo = await ai({ mode: "conversation", topic: C.cTopic, level: C.cLevel || "A2", count: C.cCount || 8,
       ...(seed ? { seed_native: seed.native_text, seed_foreign: seed.foreign_text } : {}) });
+    // Der eigene Satz soll früh kommen: höchstens ein Beitrag davor, der Rest baut darauf auf.
+    if (seed && C.convo?.turns) {
+      let i = C.convo.turns.findIndex((t) => t.is_seed);
+      if (i < 0) i = C.convo.turns.findIndex((t) => t.native_text.trim() === seed.native_text.trim());
+      if (i > 1) C.convo.turns = C.convo.turns.slice(i - 1);
+    }
   } catch (e) { fail(e); }
   C.busy = false; render();
 }
