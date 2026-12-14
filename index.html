@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sprachen">
+<title>Language Learning App</title>
+<style>
+  :root{
+    --bg:#f6f4ef; --card:#fff; --ink:#1c2321; --muted:#6b736f; --line:#e4e0d6;
+    --accent:#14532d; --accent2:#1f7a45; --soft:#e8f1ea;
+    --hard:#b42318; --hardbg:#fdecea; --mid:#b54708; --midbg:#fef3e2; --easy:#1f7a45; --easybg:#e7f5ec;
+    --r:14px; --shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.05);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+  button,input,select,textarea{font:inherit;color:inherit}
+  header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:10px}
+  header h1{font-size:17px;margin:0;flex:1;letter-spacing:.2px}
+  .pair{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600}
+  main{max-width:680px;margin:0 auto;padding:14px 14px calc(96px + env(safe-area-inset-bottom))}
+  nav.tabs{position:fixed;bottom:0;left:0;right:0;z-index:5;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+  nav.tabs button{flex:1;border:0;background:none;padding:10px 4px 12px;font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px}
+  nav.tabs button svg{width:22px;height:22px}
+  nav.tabs button.on{color:var(--accent)}
+  .card{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;margin-bottom:12px}
+  .seg{display:flex;background:#ebe7de;border-radius:11px;padding:3px;margin-bottom:12px}
+  .seg button{flex:1;border:0;background:none;padding:8px 6px;border-radius:9px;font-size:14px;font-weight:600;color:var(--muted)}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  label.f{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 4px}
+  input[type=text],input[type=email],input[type=number],input[type=search],select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent2);box-shadow:0 0 0 3px var(--soft)}
+  textarea{min-height:84px;resize:vertical}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:11px;padding:11px 16px;font-weight:700;background:var(--accent);color:#fff;min-height:44px}
+  .btn.sec{background:#fff;color:var(--accent);border:1px solid var(--line)}
+  .btn.ghost{background:none;color:var(--muted);padding:8px 10px;min-height:36px}
+  .btn.danger{background:#fff;color:var(--hard);border:1px solid #f3c5c0}
+  .btn.block{width:100%}
+  .btn:disabled{opacity:.5}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .row>.grow{flex:1;min-width:0}
+  .muted{color:var(--muted)} .small{font-size:13px}
+  .badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:#eee;color:#555;margin-right:4px;white-space:nowrap}
+  .b-ki{background:#ede9fe;color:#5b21b6}.b-pruefen{background:var(--midbg);color:var(--mid)}.b-lernbereit{background:var(--easybg);color:var(--easy)}.b-gelernt{background:#e0f2fe;color:#075985}.b-audio{background:#f1f5f9;color:#334155}.b-err{background:var(--hardbg);color:var(--hard)}
+  .list .item{padding:12px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+  .list .item:last-child{border-bottom:0}
+  .item .n{font-weight:600}.item .t{color:var(--accent2)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:14px}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+  .stat{background:var(--bg);border-radius:10px;padding:8px;text-align:center}
+  .stat b{display:block;font-size:20px}.stat span{font-size:11px;color:var(--muted)}
+  .flash{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));background:#1c2321;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;max-width:90vw;box-shadow:var(--shadow)}
+  .flash.err{background:var(--hard)}
+  .lcard{min-height:240px;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:26px 18px}
+  .lcard .prompt{font-size:23px;font-weight:650;line-height:1.3}
+  .lcard .answer{font-size:21px;color:var(--accent2);font-weight:600;margin-top:18px}
+  .lcard .expl{font-size:14px;color:var(--muted);margin-top:10px}
+  .lcard .meta{font-size:12px;color:var(--muted);margin-bottom:14px;text-transform:uppercase;letter-spacing:.6px}
+  .rate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .rate button{border:0;border-radius:12px;padding:14px 4px;font-weight:800;font-size:15px;min-height:52px}
+  .r-schwer{background:var(--hardbg);color:var(--hard)}.r-mittel{background:var(--midbg);color:var(--mid)}.r-leicht{background:var(--easybg);color:var(--easy)}
+  .toggle{display:flex;align-items:center;gap:10px;padding:10px 2px;font-weight:600}
+  .toggle input{width:22px;height:22px;accent-color:var(--accent)}
+  .bubbles{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  .bubble{max-width:82%;padding:10px 13px;border-radius:16px;background:#fff;box-shadow:var(--shadow)}
+  .bubble.B{align-self:flex-end;background:var(--soft)}
+  .bubble .tr{color:var(--accent2);font-size:14px;margin-top:4px}
+  .bubble.cur{outline:2px solid var(--accent2)}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+  .sheet>.panel{background:var(--bg);width:100%;max-width:680px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(20px + env(safe-area-inset-bottom))}
+  .sheet h2{font-size:18px;margin:4px 0 12px}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+  .kv dt{color:var(--muted)}.kv dd{margin:0}
+  .empty{text-align:center;color:var(--muted);padding:26px 10px}
+  .login{max-width:420px;margin:8vh auto 0}
+  .hidden{display:none!important}
+  .spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
+  .btn.sec .spin{border-color:var(--line);border-top-color:var(--accent)}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  h3{font-size:15px;margin:2px 0 8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Language Learning App</h1>
+  <button class="pair hidden" id="pairBtn" aria-label="Sprachpaar ändern"></button>
+</header>
+<main id="main"></main>
+<nav class="tabs hidden" id="tabs">
+  <button data-tab="sammeln"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>SAMMELN</button>
+  <button data-tab="lernen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 10h8M8 14h5"/></svg>LERNEN</button>
+  <button data-tab="sammlung"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>SAMMLUNG</button>
+</nav>
+<div id="sheet"></div>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { pickNext, dialogOrder, canResume, REQUEUE_AFTER } from "./learn.js";
+
+// ---------- Konfiguration ----------
+const SUPABASE_URL = "https://qlqjomlidjcpwxqufuyh.supabase.co";
+const SUPABASE_KEY = "sb_publishable_W4Q1b1fixxsaS9NuoWKdSg_AJBvXs1d";
+const LANGS = { de:"Deutsch", es:"Spanisch", pl:"Polnisch", cs:"Tschechisch", hr:"Kroatisch", en:"Englisch", fr:"Französisch", it:"Italienisch", pt:"Portugiesisch" };
+const SAFETY_LIMIT = 20000;
+const PAGE = 50;
+
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+
+// ---------- Zustand ----------
+const S = {
+  user: null,
+  tab: localStorage.getItem("tab") || "sammeln",
+  native: localStorage.getItem("native") || "de",
+  foreign: localStorage.getItem("foreign") || "es",
+  sentences: [], progress: new Map(), collections: [], items: [], requeue: [], profile: null,
+  collect: { mode: "eigen", draft: null, topic: null, convo: null, busy: false },
+  lib: { view: "saetze", q: "", status: "", cat: "", audio: "", ki: "", shown: PAGE },
+  learn: { running: false, card: null, revealed: false, requeueWanted: false, busy: false },
+};
+
+function flash(msg, err = false) {
+  const d = document.createElement("div");
+  d.className = "flash" + (err ? " err" : "");
+  d.textContent = msg;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), err ? 5000 : 2600);
+}
+function fail(e) { console.error(e); flash(e?.message || String(e), true); }
+
+// ---------- Daten laden ----------
+async function loadAll() {
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from("sentences").select("*")
+      .eq("native_lang", S.native).eq("foreign_lang", S.foreign).is("archived_at", null)
+      .order("created_at", { ascending: true }).range(from, from + 999);
+    if (error) throw error;
+    all.push(...data);
+    if (data.length < 1000) break;
+    if (all.length >= SAFETY_LIMIT) throw new Error(`Mehr als ${SAFETY_LIMIT} Sätze – Laden abgebrochen, statt unvollständig zu arbeiten.`);
+  }
+  S.sentences = all;
+  const ids = new Set(all.map((s) => s.id));
+
+  const [pr, co, rq, pf] = await Promise.all([
+    sb.from("sentence_progress").select("*"),
+    sb.from("collections").select("*").eq("native_lang", S.native).eq("foreign_lang", S.foreign).is("archived_at", null).order("created_at"),
+    sb.from("requeue").select("*").eq("native_lang", S.native).eq("foreign_lang", S.foreign),
+    sb.from("learn_profiles").select("*").eq("native_lang", S.native).eq("foreign_lang", S.foreign).maybeSingle(),
+  ]);
+  for (const r of [pr, co, rq, pf]) if (r.error) throw r.error;
+  S.progress = new Map(pr.data.filter((p) => ids.has(p.sentence_id)).map((p) => [p.sentence_id, p]));
+  S.collections = co.data;
+  S.requeue = rq.data;
+  S.profile = pf.data;
+  if (S.collections.length) {
+    const { data, error } = await sb.from("collection_items").select("*").in("collection_id", S.collections.map((c) => c.id));
+    if (error) throw error;
+    S.items = data;
+  } else S.items = [];
+}
+const byId = (id) => S.sentences.find((s) => s.id === id);
+const categories = () => {
+  const m = new Map();
+  for (const s of S.sentences) if (s.category) {
+    if (!m.has(s.category)) m.set(s.category, new Set());
+    if (s.subcategory) m.get(s.category).add(s.subcategory);
+  }
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+};
+
+// ---------- Audio (mit Vorlauf gegen leisen Anfang, offline zwischengespeichert) ----------
+let actx = null, currentSrc = null;
+async function audioBuffer(path) {
+  const cache = await caches.open("audio-v1");
+  let res = await cache.match(path);
+  if (!res) {
+    const { data, error } = await sb.storage.from("audio").createSignedUrl(path, 120);
+    if (error) throw error;
+    const r = await fetch(data.signedUrl);
+    if (!r.ok) throw new Error("Audio konnte nicht geladen werden");
+    await cache.put(path, r.clone());
+    res = r;
+  }
+  return res.arrayBuffer();
+}
+async function playAudio(s, btn) {
+  try {
+    stopAudio();
+    if (!s.audio_path) return flash("Für diesen Satz gibt es noch kein Audio.");
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    await actx.resume();
+    if (btn) btn.disabled = true;
+    const buf = await actx.decodeAudioData(await audioBuffer(s.audio_path));
+    const src = actx.createBufferSource();
+    src.buffer = buf; src.connect(actx.destination);
+    src.start(actx.currentTime + 0.35); // kurzer Vorlauf: Lautsprecher/Bluetooth sind wach, bevor der Satz beginnt
+    currentSrc = src;
+    src.onended = () => { if (currentSrc === src) currentSrc = null; };
+  } catch (e) { fail(e); } finally { if (btn) btn.disabled = false; }
+}
+function stopAudio() { try { currentSrc?.stop(); } catch {} currentSrc = null; }
+
+async function requestAudio(s, replace = false) {
+  if (!s.foreign_text?.trim()) return;
+  if (s.audio_path && !replace) return;
+  s.audio_status = "in_arbeit"; rerenderSoft();
+  const { data, error } = await sb.functions.invoke("audio", { body: { sentence_id: s.id, replace } });
+  if (error || data?.error) {
+    s.audio_status = "fehler";
+    s.audio_error = data?.error || (await errDetail(error)) || error?.message;
+    flash("Audio: " + s.audio_error, true);
+  } else if (data?.audio_path) {
+    if (replace) { const c = await caches.open("audio-v1"); await c.delete(data.audio_path); }
+    s.audio_path = data.audio_path; s.audio_status = "vorhanden";
+  }
+  rerenderSoft();
+}
+
+async function errDetail(error) {
+  try { const j = await error?.context?.json(); return j?.error || null; } catch { return null; }
+}
+async function ai(body) {
+  const { data, error } = await sb.functions.invoke("ai", { body: { ...body, native_lang: S.native, foreign_lang: S.foreign } });
+  if (error) {
+    throw new Error((await errDetail(error)) || error.message);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data.result;
+}
+
+async function insertSentences(rows) {
+  const { data, error } = await sb.from("sentences").insert(rows.map((r) => ({
+    native_lang: S.native, foreign_lang: S.foreign, learn_direction: "both", ...r,
+  }))).select("*");
+  if (error) throw error;
+  S.sentences.push(...data);
+  return data;
+}
+
+// ---------- Rahmen ----------
+function setTab(t) {
+  stopAudio();
+  S.tab = t; localStorage.setItem("tab", t);
+  render();
+}
+document.querySelectorAll("nav.tabs button").forEach((b) => b.onclick = () => setTab(b.dataset.tab));
+$("#pairBtn").onclick = openPairSheet;
+
+function render() {
+  const main = $("#main");
+  const logged = !!S.user;
+  $("#tabs").classList.toggle("hidden", !logged);
+  $("#pairBtn").classList.toggle("hidden", !logged);
+  if (!logged) return renderLogin(main);
+  $("#pairBtn").textContent = `${S.native.toUpperCase()} → ${S.foreign.toUpperCase()}`;
+  document.querySelectorAll("nav.tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab));
+  if (S.tab === "sammeln") renderCollect(main);
+  else if (S.tab === "lernen") renderLearn(main);
+  else renderLibrary(main);
+}
+// Neu zeichnen, ohne Eingabefelder zu stören (nur Listen/Lernkarte/Detail)
+function rerenderSoft() {
+  if (S.tab === "sammlung" && !document.activeElement?.matches("input,textarea,select")) renderLibrary($("#main"));
+  if (S.tab === "lernen" && S.learn.running) renderLearn($("#main"));
+  const open = $("#sheet [data-detail]");
+  if (open && !open.contains(document.activeElement)) openDetail(open.dataset.detail, true);
+}
+
+// ---------- Login ----------
+function renderLogin(main) {
+  main.innerHTML = `
+  <div class="card login">
+    <h3>Anmelden</h3>
+    <p class="muted small">Du bekommst einen Anmelde-Link per E-Mail. Kein Passwort nötig.</p>
+    <label class="f" for="em">E-Mail</label>
+    <input type="email" id="em" autocomplete="email" placeholder="name@beispiel.de">
+    <div style="height:12px"></div>
+    <button class="btn block" id="go">Link senden</button>
+  </div>`;
+  $("#go").onclick = async () => {
+    const email = $("#em").value.trim();
+    if (!email) return;
+    $("#go").disabled = true;
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0].split("?")[0] } });
+    $("#go").disabled = false;
+    if (error) return fail(error);
+    flash("Link ist unterwegs – schau in dein Postfach.");
+  };
+}
+
+function openPairSheet() {
+  const opts = (sel) => Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${v}</option>`).join("");
+  sheet(`
+    <h2>Sprachpaar</h2>
+    <div class="card">
+      <label class="f">Muttersprache</label><select id="pn">${opts(S.native)}</select>
+      <label class="f">Fremdsprache</label><select id="pf">${opts(S.foreign)}</select>
+      <div style="height:14px"></div>
+      <button class="btn block" id="ps">Übernehmen</button>
+    </div>
+    <div class="card"><div class="row"><span class="grow small muted">Angemeldet als ${esc(S.user?.email)}</span><button class="btn ghost" id="lo">Abmelden</button></div></div>`);
+  $("#ps").onclick = async () => {
+    const n = $("#pn").value, f = $("#pf").value;
+    if (n === f) return flash("Bitte zwei verschiedene Sprachen wählen.", true);
+    S.native = n; S.foreign = f; localStorage.setItem("native", n); localStorage.setItem("foreign", f);
+    closeSheet(); S.learn = { running: false }; S.collect.draft = S.collect.topic = S.collect.convo = null;
+    try { await loadAll(); } catch (e) { fail(e); }
+    render();
+  };
+  $("#lo").onclick = async () => { await sb.auth.signOut(); closeSheet(); };
+}
+
+function sheet(html) {
+  const el = $("#sheet");
+  el.innerHTML = `<div class="sheet"><div class="panel">${html}</div></div>`;
+  el.firstElementChild.addEventListener("click", (e) => { if (e.target === el.firstElementChild) closeSheet(); });
+}
+function closeSheet() { stopAudio(); $("#sheet").innerHTML = ""; }
+
+// =====================================================================
+// SAMMELN
+// =====================================================================
+function renderCollect(main) {
+  const C = S.collect, nat = LANGS[S.native], fgn = LANGS[S.foreign];
+  const seg = `<div class="seg">${[["eigen","Eigener Satz"],["thema","Thema generieren"],["gespraech","Gespräch"]]
+    .map(([k, v]) => `<button data-m="${k}" class="${C.mode === k ? "on" : ""}">${v}</button>`).join("")}</div>`;
+  let body = "";
+  if (C.mode === "eigen") {
+    body = `
+    <div class="card">
+      <label class="f" for="own">Satz auf ${nat}</label>
+      <textarea id="own" placeholder="z. B. Haben Sie noch einen Tisch für zwei Personen?">${esc(C.ownText || "")}</textarea>
+      <p class="small muted" style="margin:6px 0 0">Tipp: Zum Diktieren das Mikrofon auf der Tastatur nutzen.</p>
+      <div style="height:10px"></div>
+      <button class="btn block" id="tr" ${C.busy ? "disabled" : ""}>${C.busy ? '<span class="spin"></span>' : ""}Übersetzen &amp; analysieren</button>
+    </div>
+    ${C.draft ? `
+    <div class="card">
+      <h3>Vorschau</h3>
+      <label class="f">${nat}</label><input type="text" id="dn" value="${esc(C.draft.native_text)}">
+      <label class="f">${fgn}</label><input type="text" id="df" value="${esc(C.draft.foreign_text)}">
+      <label class="f">Hinweis zur Verwendung</label><textarea id="de" style="min-height:60px">${esc(C.draft.explanation)}</textarea>
+      <div class="row"><div class="grow"><label class="f">Kategorie</label><input type="text" id="dc" value="${esc(C.draft.category)}"></div>
+      <div class="grow"><label class="f">Unterkategorie</label><input type="text" id="dsc" value="${esc(C.draft.subcategory || "")}"></div></div>
+      <div style="height:12px"></div>
+      <div class="row"><button class="btn grow" id="sv">Speichern</button><button class="btn sec" id="dx">Verwerfen</button></div>
+    </div>` : ""}`;
+  } else if (C.mode === "thema") {
+    const t = C.topic;
+    body = `
+    <div class="card">
+      <label class="f">Thema</label><input type="text" id="tt" value="${esc(C.tTopic || "")}" placeholder="z. B. Restaurant, Arzt, Smalltalk">
+      <div class="row"><div class="grow"><label class="f">Unterthema (optional)</label><input type="text" id="ts" value="${esc(C.tSub || "")}"></div>
+      <div style="width:90px"><label class="f">Anzahl</label><input type="number" id="tn" min="1" max="20" value="${C.tCount || 8}"></div></div>
+      <label class="f">Niveau</label><select id="tl">${["A1","A2","A2-B1","B1","B2","C1"].map((l) => `<option ${l === (C.tLevel || "A2-B1") ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <div style="height:12px"></div>
+      <button class="btn block" id="tg" ${C.busy ? "disabled" : ""}>${C.busy ? '<span class="spin"></span>' : ""}Sätze generieren</button>
+    </div>
+    ${t ? `<div class="card"><h3>${t.length} Vorschläge <span class="badge b-ki">KI</span></h3>
+      <div class="list">${t.map((s, i) => `<label class="item row" style="align-items:flex-start;cursor:default">
+        <input type="checkbox" data-i="${i}" ${s.pick ? "checked" : ""} style="width:20px;height:20px;margin-top:3px;accent-color:var(--accent)">
+        <div class="grow"><div class="n">${esc(s.native_text)}</div><div class="t">${esc(s.foreign_text)}</div>${s.explanation ? `<div class="small muted">${esc(s.explanation)}</div>` : ""}</div></label>`).join("")}</div>
+      <label class="toggle"><input type="checkbox" id="tready"> Direkt lernbereit (ohne Prüfen)</label>
+      <button class="btn block" id="tsv">Ausgewählte speichern</button></div>` : ""}`;
+  } else {
+    const c = C.convo;
+    body = `
+    <div class="card">
+      <label class="f">Situation</label><input type="text" id="ct" value="${esc(C.cTopic || "")}" placeholder="z. B. Im Restaurant einen Tisch bekommen">
+      <div class="row"><div class="grow"><label class="f">Niveau</label><select id="cl">${["A1","A2","A2-B1","B1","B2"].map((l) => `<option ${l === (C.cLevel || "A2-B1") ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div style="width:110px"><label class="f">Beiträge</label><input type="number" id="cn" min="2" max="20" value="${C.cCount || 8}"></div></div>
+      <div style="height:12px"></div>
+      <button class="btn block" id="cg" ${C.busy ? "disabled" : ""}>${C.busy ? '<span class="spin"></span>' : ""}Gespräch generieren</button>
+    </div>
+    ${c ? `<div class="card"><h3>${esc(c.title)} <span class="badge b-ki">KI</span></h3>
+      <div class="bubbles">${c.turns.map((t) => `<div class="bubble ${t.speaker === "B" ? "B" : ""}"><div>${esc(t.foreign_text)}</div><div class="tr">${esc(t.native_text)}</div></div>`).join("")}</div>
+      <label class="f">Name des Gesprächs</label><input type="text" id="cname" value="${esc(c.title)}">
+      <label class="toggle"><input type="checkbox" id="cready" checked> Direkt lernbereit (ohne Prüfen)</label>
+      <button class="btn block" id="csv">Als Gespräch speichern</button></div>` : ""}`;
+  }
+  main.innerHTML = seg + body;
+  main.querySelectorAll(".seg button").forEach((b) => b.onclick = () => { C.mode = b.dataset.m; render(); });
+
+  if (C.mode === "eigen") {
+    $("#own").oninput = (e) => C.ownText = e.target.value;
+    $("#tr").onclick = async () => {
+      const text = $("#own").value.trim(); if (!text) return;
+      C.busy = true; render();
+      try {
+        const r = await ai({ mode: "translate", text });
+        C.draft = { native_text: r.native_text || text, foreign_text: r.foreign_text || "", explanation: r.explanation || "", category: r.category || "", subcategory: "", sentence_type: r.sentence_type || null };
+      } catch (e) { fail(e); }
+      C.busy = false; render();
+    };
+    if (C.draft) {
+      $("#dx").onclick = () => { C.draft = null; render(); };
+      $("#sv").onclick = async () => {
+        const row = { native_text: $("#dn").value.trim(), foreign_text: $("#df").value.trim(), explanation: $("#de").value.trim() || null,
+          category: $("#dc").value.trim() || null, subcategory: $("#dsc").value.trim() || null, sentence_type: C.draft.sentence_type,
+          source: "eigen", ai_generated: false, status: "lernbereit" };
+        if (!row.native_text || !row.foreign_text) return flash("Beide Sprachen ausfüllen.", true);
+        $("#sv").disabled = true;
+        try {
+          const [s] = await insertSentences([row]);
+          C.draft = null; C.ownText = ""; render(); flash("Gespeichert – Audio wird erstellt.");
+          requestAudio(s);
+        } catch (e) { fail(e); $("#sv").disabled = false; }
+      };
+    }
+  } else if (C.mode === "thema") {
+    const keep = () => { C.tTopic = $("#tt").value; C.tSub = $("#ts").value; C.tCount = +$("#tn").value; C.tLevel = $("#tl").value; };
+    ["#tt", "#ts", "#tn", "#tl"].forEach((id) => $(id).onchange = keep);
+    $("#tg").onclick = async () => {
+      keep(); if (!C.tTopic?.trim()) return flash("Bitte ein Thema eingeben.", true);
+      C.busy = true; render();
+      try {
+        const r = await ai({ mode: "topic", topic: C.tTopic, subtopic: C.tSub, count: C.tCount, level: C.tLevel });
+        C.topic = (r.sentences || []).map((s) => ({ ...s, pick: true }));
+      } catch (e) { fail(e); }
+      C.busy = false; render();
+    };
+    if (C.topic) {
+      main.querySelectorAll("input[data-i]").forEach((cb) => cb.onchange = () => C.topic[+cb.dataset.i].pick = cb.checked);
+      $("#tsv").onclick = async () => {
+        const ready = $("#tready").checked;
+        const rows = C.topic.filter((s) => s.pick).map((s) => ({ native_text: s.native_text, foreign_text: s.foreign_text, explanation: s.explanation || null,
+          sentence_type: s.sentence_type || null, category: C.tTopic.trim(), subcategory: C.tSub?.trim() || null,
+          source: "ki_thema", ai_generated: true, status: ready ? "lernbereit" : "pruefen" }));
+        if (!rows.length) return;
+        $("#tsv").disabled = true;
+        try {
+          const saved = await insertSentences(rows);
+          C.topic = null; render(); flash(`${saved.length} Sätze gespeichert${ready ? " – Audio wird erstellt." : ". Zum Lernen in der SAMMLUNG prüfen."}`);
+          if (ready) for (const s of saved) await requestAudio(s);
+        } catch (e) { fail(e); $("#tsv").disabled = false; }
+      };
+    }
+  } else {
+    const keep = () => { C.cTopic = $("#ct").value; C.cLevel = $("#cl").value; C.cCount = +$("#cn").value; };
+    ["#ct", "#cl", "#cn"].forEach((id) => $(id).onchange = keep);
+    $("#cg").onclick = async () => {
+      keep(); if (!C.cTopic?.trim()) return flash("Bitte eine Situation eingeben.", true);
+      C.busy = true; render();
+      try { C.convo = await ai({ mode: "conversation", topic: C.cTopic, level: C.cLevel, count: C.cCount }); }
+      catch (e) { fail(e); }
+      C.busy = false; render();
+    };
+    if (C.convo) $("#csv").onclick = async () => {
+      const ready = $("#cready").checked, name = $("#cname").value.trim() || C.convo.title;
+      $("#csv").disabled = true;
+      try {
+        const { data: col, error } = await sb.from("collections").insert({ name, kind: "gespraech", native_lang: S.native, foreign_lang: S.foreign, description: C.cTopic }).select("*").single();
+        if (error) throw error;
+        const saved = await insertSentences(C.convo.turns.map((t) => ({ native_text: t.native_text, foreign_text: t.foreign_text, explanation: t.explanation || null,
+          category: C.cTopic.trim(), source: "ki_gespraech", ai_generated: true, status: ready ? "lernbereit" : "pruefen" })));
+        const items = saved.map((s, i) => ({ collection_id: col.id, sentence_id: s.id, position: i + 1, speaker: C.convo.turns[i]?.speaker || null }));
+        const { data: its, error: e2 } = await sb.from("collection_items").insert(items).select("*");
+        if (e2) throw e2;
+        S.collections.push(col); S.items.push(...its);
+        C.convo = null; render(); flash(`Gespräch „${name}“ gespeichert.`);
+        if (ready) for (const s of saved) await requestAudio(s);
+      } catch (e) { fail(e); $("#csv").disabled = false; }
+    };
+  }
+}
+
+// =====================================================================
+// LERNEN
+// =====================================================================
+function defaultSelection() { return { kind: "alle", categories: [], subcategories: [], conversation: null, collections: [], view: "dialog", direction: "native_to_foreign" }; }
+function selection() { return { ...defaultSelection(), ...(S.profile?.selection || {}) }; }
+function selectionKey(sel) {
+  const scope = sel.kind === "themen" ? [...sel.categories].sort().join(",") + "|" + [...sel.subcategories].sort().join(",")
+    : sel.kind === "gespraeche" ? sel.conversation + "|" + sel.view
+    : sel.kind === "sammlungen" ? [...sel.collections].sort().join(",") : "";
+  return `${sel.kind}:${scope}:${sel.direction}`;
+}
+function itemsOf(colId) { return S.items.filter((i) => i.collection_id === colId); }
+function scopeSentences(sel) {
+  const dirOk = (s) => s.learn_direction === "both" || s.learn_direction === sel.direction;
+  const learnable = (s) => (s.status === "lernbereit" || s.status === "gelernt") && dirOk(s);
+  if (sel.kind === "gespraeche" && sel.conversation) {
+    const its = dialogOrder(itemsOf(sel.conversation).map((i) => ({ ...i, created_at: i.created_at })));
+    const list = its.map((i) => ({ ...byId(i.sentence_id), _speaker: i.speaker, _pos: i.position })).filter((s) => s.id);
+    return sel.view === "dialog" ? list.filter(dirOk) : list.filter(learnable);
+  }
+  let list = S.sentences.filter(learnable);
+  if (sel.kind === "themen" && sel.categories.length) {
+    list = list.filter((s) => sel.categories.includes(s.category) &&
+      (!sel.subcategories.some((sc) => sc.startsWith(s.category + "::")) || sel.subcategories.includes(s.category + "::" + s.subcategory)));
+  }
+  if (sel.kind === "sammlungen" && sel.collections.length) {
+    const ids = new Set(S.items.filter((i) => sel.collections.includes(i.collection_id)).map((i) => i.sentence_id));
+    list = list.filter((s) => ids.has(s.id));
+  }
+  return list;
+}
+function scopeLabel(sel) {
+  if (sel.kind === "themen") return sel.categories.length ? "Themen: " + sel.categories.join(", ") : "Themen (keine gewählt)";
+  if (sel.kind === "gespraeche") { const c = S.collections.find((x) => x.id === sel.conversation); return c ? `Gespräch: ${c.name} (${sel.view === "dialog" ? "Dialog" : "Lernkarten"})` : "Gespräch (keins gewählt)"; }
+  if (sel.kind === "sammlungen") return sel.collections.length ? "Sammlungen: " + S.collections.filter((c) => sel.collections.includes(c.id)).map((c) => c.name).join(", ") : "Sammlungen (keine gewählt)";
+  return "Alle lernbereiten Sätze";
+}
+async function saveProfile(patch) {
+  const row = { native_lang: S.native, foreign_lang: S.foreign, ...patch, updated_at: new Date().toISOString() };
+  const { data, error } = await sb.from("learn_profiles").upsert(row, { onConflict: "user_id,native_lang,foreign_lang" }).select("*").single();
+  if (error) throw error;
+  S.profile = data;
+}
+
+function renderLearn(main) {
+  const sel = selection(), L = S.learn;
+  if (L.running) return renderCard(main, sel);
+  const list = scopeSentences(sel), ids = new Set(list.map((s) => s.id));
+  const fresh = list.filter((s) => !S.progress.has(s.id)).length;
+  const rq = S.requeue.filter((r) => ids.has(r.sentence_id));
+  const due = rq.filter((r) => r.cards_remaining <= 0).length;
+  const resumable = canResume(S.profile?.session, selectionKey(sel), list.length);
+  const dirLabel = sel.direction === "native_to_foreign" ? `${LANGS[S.native]} → ${LANGS[S.foreign]}` : `${LANGS[S.foreign]} → ${LANGS[S.native]}`;
+  main.innerHTML = `
+  <div class="card">
+    <div class="row"><div class="grow"><div class="small muted">Lernbereich</div><div style="font-weight:700">${esc(scopeLabel(sel))}</div></div>
+    <button class="btn sec" id="chg">Ändern</button></div>
+    <div class="stats">
+      <div class="stat"><b>${list.length}</b><span>Karten</span></div>
+      <div class="stat"><b>${fresh}</b><span>neu</span></div>
+      <div class="stat"><b>${rq.length}</b><span>vorgemerkt</span></div>
+      <div class="stat"><b>${due}</b><span>fällig</span></div>
+    </div>
+    <div class="row"><span class="grow small muted">Richtung: <b style="color:var(--ink)">${dirLabel}</b></span><button class="btn ghost" id="dir">umkehren</button></div>
+    <div style="height:10px"></div>
+    ${list.length ? `<div class="row">${resumable ? `<button class="btn grow" id="res">Fortsetzen</button><button class="btn sec" id="st">Neu starten</button>` : `<button class="btn block" id="st">Lernen starten</button>`}</div>`
+      : `<div class="empty">In diesem Bereich gibt es noch keine lernbereiten Sätze.<br>Lege welche unter SAMMELN an oder gib geprüfte Sätze in der SAMMLUNG frei.</div>`}
+  </div>
+  <p class="small muted" style="padding:0 4px">Bewerte jede Karte mit Schwer, Mittel oder Leicht. „Nochmal zeigen“ holt einen Satz nach ${REQUEUE_AFTER.schwer}, ${REQUEUE_AFTER.mittel} bzw. ${REQUEUE_AFTER.leicht} weiteren Karten zurück.</p>`;
+  $("#chg").onclick = () => openScopeSheet(sel);
+  $("#dir").onclick = async () => { try { await saveProfile({ selection: { ...sel, direction: sel.direction === "native_to_foreign" ? "foreign_to_native" : "native_to_foreign" } }); render(); } catch (e) { fail(e); } };
+  const start = async (resume) => {
+    const key = selectionKey(sel);
+    const ses = resume ? S.profile.session : { key, view: sel.kind === "gespraeche" ? sel.view : "cards", cardsDone: 0, current: null, dialogIndex: 0, startedAtStep: S.profile?.step_counter || 0 };
+    S.learn = { running: true, session: ses, card: null, revealed: false, requeueWanted: false, lastId: null };
+    if (ses.view !== "dialog") nextCard(sel, ses.current);
+    try { await saveProfile({ session: S.learn.session }); } catch (e) { fail(e); }
+    render();
+  };
+  $("#st") && ($("#st").onclick = () => start(false));
+  $("#res") && ($("#res").onclick = () => start(true));
+}
+
+function nextCard(sel, forceId = null) {
+  const list = scopeSentences(sel), L = S.learn;
+  let pick = null;
+  if (forceId && list.some((s) => s.id === forceId)) pick = { id: forceId, reason: "fortsetzen" };
+  else pick = pickNext({ sentences: list, progress: S.progress, requeue: S.requeue, step: S.profile?.step_counter || 0, cardsDone: L.session.cardsDone, lastId: L.lastId });
+  L.card = pick; L.revealed = false; L.requeueWanted = false;
+  L.session.current = pick?.id || null;
+}
+
+function renderCard(main, sel) {
+  const L = S.learn, ses = L.session, list = scopeSentences(sel);
+  const forward = sel.direction === "native_to_foreign";
+  const end = `<button class="btn ghost" id="end">Beenden</button>`;
+
+  if (ses.view === "dialog") {
+    if (ses.dialogIndex >= list.length) {
+      main.innerHTML = `<div class="card empty"><b>Gespräch geschafft!</b><br>${list.length} Beiträge durchgearbeitet.<div style="height:14px"></div><button class="btn" id="fin">Zur Übersicht</button></div>`;
+      $("#fin").onclick = async () => { S.learn = { running: false }; try { await saveProfile({ session: { ...ses, finished: true } }); } catch (e) { fail(e); } render(); };
+      return;
+    }
+    const cur = list[ses.dialogIndex];
+    const past = list.slice(0, ses.dialogIndex);
+    main.innerHTML = `
+    <div class="row" style="margin-bottom:8px"><span class="grow small muted">Beitrag ${ses.dialogIndex + 1} von ${list.length}${list.some((s) => s._pos == null) ? " · Reihenfolge nach Erstellzeit" : ""}</span>${end}</div>
+    <div class="bubbles">
+      ${past.map((s) => `<div class="bubble ${s._speaker === "B" ? "B" : ""}"><div>${esc(s.foreign_text)}</div><div class="tr">${esc(s.native_text)}</div></div>`).join("")}
+      <div class="bubble cur ${cur._speaker === "B" ? "B" : ""}">
+        <div style="font-weight:650">${esc(forward ? cur.native_text : cur.foreign_text)}</div>
+        ${L.revealed ? `<div class="tr" style="font-size:16px">${esc(forward ? cur.foreign_text : cur.native_text)}</div>${cur.explanation ? `<div class="small muted" style="margin-top:4px">${esc(cur.explanation)}</div>` : ""}` : ""}
+      </div>
+    </div>
+    ${cardControls(cur, list.length, true)}`;
+  } else {
+    const s = L.card && byId(L.card.id);
+    if (!s) {
+      main.innerHTML = `<div class="card empty">Keine Karten in diesem Bereich.<div style="height:12px"></div><button class="btn" id="fin">Zur Übersicht</button></div>`;
+      $("#fin").onclick = () => { S.learn = { running: false }; render(); };
+      return;
+    }
+    const pr = S.progress.get(s.id);
+    const tag = L.card.reason === "vormerkung" ? "Vorgemerkt" : !pr ? "Neu" : `Stufe ${pr.level}`;
+    main.innerHTML = `
+    <div class="row" style="margin-bottom:8px"><span class="grow small muted">Karte ${ses.cardsDone + 1} · ${list.length} im Bereich</span>${end}</div>
+    <div class="card lcard">
+      <div class="meta">${esc(tag)}${s.category ? " · " + esc(s.category) : ""}${s.ai_generated ? " · KI" : ""}</div>
+      <div class="prompt">${esc(forward ? s.native_text : s.foreign_text)}</div>
+      ${L.revealed ? `<div class="answer">${esc(forward ? s.foreign_text : s.native_text)}</div>${s.explanation ? `<div class="expl">${esc(s.explanation)}</div>` : ""}` : ""}
+      ${L.card.note ? `<div class="small muted" style="margin-top:12px">${esc(L.card.note)}</div>` : ""}
+    </div>
+    ${cardControls(s, list.length, false)}`;
+  }
+  $("#end").onclick = async () => { stopAudio(); S.learn = { running: false }; render(); };
+  wireCardControls(sel);
+}
+
+function cardControls(s, n, dialog) {
+  const L = S.learn, forward = selection().direction === "native_to_foreign";
+  const audio = s.audio_path ? `<button class="btn sec" id="play">▶ Anhören</button>` :
+    s.audio_status === "in_arbeit" ? `<span class="small muted">Audio wird erstellt …</span>` : "";
+  // Steht die Fremdsprache vorne, kann man sie schon vor dem Aufdecken anhören.
+  if (!L.revealed) return `<div class="row"><button class="btn grow" id="rev">Aufdecken</button>${forward ? "" : audio}</div>`;
+  return `
+    <div class="row" style="margin-bottom:6px">${audio}<span class="grow"></span></div>
+    ${dialog ? "" : `<label class="toggle"><input type="checkbox" id="rq" ${L.requeueWanted ? "checked" : ""} ${n <= 1 ? "disabled" : ""}> Nochmal zeigen${n <= 1 ? " <span class='small muted'>(nur ein Satz im Bereich)</span>" : ""}</label>`}
+    <div class="rate">
+      <button class="r-schwer" data-r="schwer">Schwer</button>
+      <button class="r-mittel" data-r="mittel">Mittel</button>
+      <button class="r-leicht" data-r="leicht">Leicht</button>
+    </div>`;
+}
+
+function wireCardControls(sel) {
+  const L = S.learn, ses = L.session, list = scopeSentences(sel);
+  const cur = ses.view === "dialog" ? list[ses.dialogIndex] : byId(L.card?.id);
+  $("#rev") && ($("#rev").onclick = () => { L.revealed = true; render(); });
+  $("#play") && ($("#play").onclick = (e) => playAudio(cur, e.currentTarget));
+  $("#rq") && ($("#rq").onchange = (e) => L.requeueWanted = e.target.checked);
+  document.querySelectorAll(".rate button").forEach((b) => b.onclick = () => rate(sel, cur, b.dataset.r));
+}
+
+async function rate(sel, s, rating) {
+  const L = S.learn;
+  if (L.busy || !s) return;
+  L.busy = true;
+  document.querySelectorAll(".rate button").forEach((b) => b.disabled = true);
+  stopAudio();
+  const scopeIds = scopeSentences(sel).map((x) => x.id);
+  const nextSes = { ...L.session, cardsDone: L.session.cardsDone + 1 };
+  if (nextSes.view === "dialog") { nextSes.dialogIndex += 1; nextSes.current = null; }
+  try {
+    const { data: step, error } = await sb.rpc("rate_sentence", {
+      p_event_id: uid(), p_sentence_id: s.id, p_rating: rating,
+      p_requeue: nextSes.view !== "dialog" && L.requeueWanted && scopeIds.length > 1,
+      p_scope_ids: scopeIds, p_session: nextSes,
+    });
+    if (error) throw error;
+    // lokal nachziehen statt alles neu zu laden
+    const [{ data: pr }, { data: rq }] = await Promise.all([
+      sb.from("sentence_progress").select("*").eq("sentence_id", s.id).maybeSingle(),
+      sb.from("requeue").select("*").eq("native_lang", S.native).eq("foreign_lang", S.foreign),
+    ]);
+    if (pr) S.progress.set(s.id, pr);
+    S.requeue = rq || S.requeue;
+    S.profile = { ...(S.profile || {}), step_counter: step, session: nextSes, selection: S.profile?.selection || sel };
+    L.session = nextSes; L.lastId = s.id;
+    if (nextSes.view !== "dialog") {
+      nextCard(sel);
+      saveProfile({ session: L.session }).catch(fail);
+    } else L.revealed = false;
+  } catch (e) { fail(e); }
+  L.busy = false;
+  render();
+}
+
+function openScopeSheet(sel0) {
+  const sel = JSON.parse(JSON.stringify(sel0));
+  const convos = S.collections.filter((c) => c.kind === "gespraech");
+  const cols = S.collections.filter((c) => c.kind === "sammlung");
+  const draw = () => {
+    const cats = categories();
+    sheet(`
+      <h2>Lernbereich wählen</h2>
+      <div class="seg">${[["alle","Alle"],["themen","Themen"],["gespraeche","Gespräche"],["sammlungen","Sammlungen"]].map(([k, v]) => `<button data-k="${k}" class="${sel.kind === k ? "on" : ""}">${v}</button>`).join("")}</div>
+      <div class="card">
+      ${sel.kind === "alle" ? `<p class="muted" style="margin:0">Alle lernbereiten Sätze dieses Sprachpaars.</p>` : ""}
+      ${sel.kind === "themen" ? (cats.length ? cats.map(([c, subs]) => `
+          <div style="margin-bottom:10px"><div class="chips"><button class="chip ${sel.categories.includes(c) ? "on" : ""}" data-cat="${esc(c)}">${esc(c)}</button></div>
+          ${sel.categories.includes(c) && subs.size ? `<div class="chips" style="margin:6px 0 0 14px">${[...subs].sort().map((sc) => `<button class="chip ${sel.subcategories.includes(c + "::" + sc) ? "on" : ""}" data-sub="${esc(c + "::" + sc)}">${esc(sc)}</button>`).join("")}</div>` : ""}</div>`).join("")
+          + `<p class="small muted" style="margin:0">Mehrere Themen = alle Sätze aus einem der Themen. Ohne Unterkategorie gilt das ganze Thema.</p>` : `<div class="empty">Noch keine Kategorien vorhanden.</div>`) : ""}
+      ${sel.kind === "gespraeche" ? (convos.length ? `<div class="list">${convos.map((c) => `<label class="item row"><input type="radio" name="cv" value="${c.id}" ${sel.conversation === c.id ? "checked" : ""} style="accent-color:var(--accent)"><span class="grow">${esc(c.name)}</span><span class="small muted">${itemsOf(c.id).length}</span></label>`).join("")}</div>
+          <div class="seg" style="margin:12px 0 0">${[["dialog","Geordneter Dialog"],["cards","Lernkarten"]].map(([k, v]) => `<button data-v="${k}" class="${sel.view === k ? "on" : ""}">${v}</button>`).join("")}</div>` : `<div class="empty">Noch keine Gespräche. Erstelle eins unter SAMMELN.</div>`) : ""}
+      ${sel.kind === "sammlungen" ? (cols.length ? `<div class="chips">${cols.map((c) => `<button class="chip ${sel.collections.includes(c.id) ? "on" : ""}" data-col="${c.id}">${esc(c.name)} · ${itemsOf(c.id).length}</button>`).join("")}</div>` : `<div class="empty">Noch keine Sammlungen. Lege eine in der SAMMLUNG an.</div>`) : ""}
+      </div>
+      <div class="row"><button class="btn grow" id="ok">Übernehmen · ${scopeSentences(sel).length} Karten</button><button class="btn sec" id="cx">Abbrechen</button></div>`);
+    document.querySelectorAll("[data-k]").forEach((b) => b.onclick = () => { sel.kind = b.dataset.k; draw(); });
+    document.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => {
+      const c = b.dataset.cat;
+      if (sel.categories.includes(c)) { sel.categories = sel.categories.filter((x) => x !== c); sel.subcategories = sel.subcategories.filter((x) => !x.startsWith(c + "::")); }
+      else sel.categories.push(c);
+      draw();
+    });
+    document.querySelectorAll("[data-sub]").forEach((b) => b.onclick = () => { const v = b.dataset.sub; sel.subcategories = sel.subcategories.includes(v) ? sel.subcategories.filter((x) => x !== v) : [...sel.subcategories, v]; draw(); });
+    document.querySelectorAll("input[name=cv]").forEach((r) => r.onchange = () => { sel.conversation = r.value; draw(); });
+    document.querySelectorAll("[data-v]").forEach((b) => b.onclick = () => { sel.view = b.dataset.v; draw(); });
+    document.querySelectorAll("[data-col]").forEach((b) => b.onclick = () => { const v = b.dataset.col; sel.collections = sel.collections.includes(v) ? sel.collections.filter((x) => x !== v) : [...sel.collections, v]; draw(); });
+    $("#cx").onclick = closeSheet;
+    $("#ok").onclick = async () => { try { await saveProfile({ selection: sel }); closeSheet(); render(); } catch (e) { fail(e); } };
+  };
+  draw();
+}
+
+// =====================================================================
+// SAMMLUNG
+// =====================================================================
+function renderLibrary(main) {
+  const V = S.lib;
+  const seg = `<div class="seg">${[["saetze","Sätze"],["sammlungen","Sammlungen & Gespräche"]].map(([k, v]) => `<button data-v="${k}" class="${V.view === k ? "on" : ""}">${v}</button>`).join("")}</div>`;
+  if (V.view === "sammlungen") return renderCollections(main, seg);
+  const cats = categories().map(([c]) => c);
+  const q = V.q.toLowerCase();
+  const list = S.sentences.filter((s) =>
+    (!q || (s.native_text + " " + (s.foreign_text || "") + " " + (s.note || "")).toLowerCase().includes(q)) &&
+    (!V.status || s.status === V.status) && (!V.cat || s.category === V.cat) &&
+    (!V.audio || (V.audio === "ja" ? !!s.audio_path : !s.audio_path)) && (!V.ki || (V.ki === "ja") === !!s.ai_generated)
+  ).slice().reverse();
+  const shown = list.slice(0, V.shown);
+  const sel = (id, val, opts) => `<select id="${id}">${opts.map(([k, v]) => `<option value="${esc(k)}" ${k === val ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+  main.innerHTML = seg + `
+  <div class="card">
+    <input type="search" id="q" placeholder="Suchen …" value="${esc(V.q)}">
+    <div class="row" style="margin-top:8px">
+      <div class="grow">${sel("fs", V.status, [["", "Jeder Status"], ["pruefen", "Prüfen"], ["lernbereit", "Lernbereit"], ["gelernt", "Gelernt"]])}</div>
+      <div class="grow">${sel("fc", V.cat, [["", "Alle Kategorien"], ...cats.map((c) => [c, c])])}</div>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <div class="grow">${sel("fa", V.audio, [["", "Audio egal"], ["ja", "Mit Audio"], ["nein", "Ohne Audio"]])}</div>
+      <div class="grow">${sel("fk", V.ki, [["", "KI egal"], ["ja", "KI-generiert"], ["nein", "Eigene"]])}</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="small muted" style="margin-bottom:4px">${shown.length} von ${list.length} Sätzen geladen${list.length !== S.sentences.length ? ` (gesamt ${S.sentences.length})` : ""}</div>
+    ${list.length ? `<div class="list">${shown.map(sentenceRow).join("")}</div>` : `<div class="empty">Keine Sätze gefunden.</div>`}
+    ${list.length > shown.length ? `<button class="btn sec block" id="more">Mehr laden</button>` : ""}
+  </div>`;
+  main.querySelectorAll(".seg button").forEach((b) => b.onclick = () => { V.view = b.dataset.v; render(); });
+  $("#q").oninput = (e) => { V.q = e.target.value; V.shown = PAGE; const pos = e.target.selectionStart; renderLibrary(main); const qi = $("#q"); qi.focus(); qi.setSelectionRange(pos, pos); };
+  [["#fs", "status"], ["#fc", "cat"], ["#fa", "audio"], ["#fk", "ki"]].forEach(([id, k]) => $(id).onchange = (e) => { V[k] = e.target.value; V.shown = PAGE; renderLibrary(main); });
+  $("#more") && ($("#more").onclick = () => { V.shown += PAGE; renderLibrary(main); });
+  main.querySelectorAll("[data-sid]").forEach((el) => el.onclick = () => openDetail(el.dataset.sid));
+}
+
+function badges(s) {
+  return `<span class="badge b-${s.status}">${{ pruefen: "Prüfen", lernbereit: "Lernbereit", gelernt: "Gelernt" }[s.status]}</span>`
+    + (s.ai_generated ? `<span class="badge b-ki">KI</span>` : "")
+    + (s.audio_path ? `<span class="badge b-audio">♪ Audio</span>` : s.audio_status === "in_arbeit" ? `<span class="badge b-audio">Audio …</span>` : s.audio_status === "fehler" ? `<span class="badge b-err">Audio-Fehler</span>` : "")
+    + (s.category ? `<span class="badge">${esc(s.category)}</span>` : "");
+}
+function sentenceRow(s) {
+  return `<div class="item" data-sid="${s.id}"><div class="n">${esc(s.native_text)}</div><div class="t">${esc(s.foreign_text || "—")}</div><div style="margin-top:4px">${badges(s)}</div></div>`;
+}
+
+function openDetail(id, soft = false) {
+  const s = byId(id); if (!s) return closeSheet();
+  const pr = S.progress.get(id);
+  const memberOf = S.items.filter((i) => i.sentence_id === id).map((i) => ({ i, c: S.collections.find((c) => c.id === i.collection_id) })).filter((x) => x.c);
+  const addable = S.collections.filter((c) => !memberOf.some((m) => m.c.id === c.id));
+  const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? "selected" : ""}>${label}</option>`;
+  const prev = soft ? { n: $("#xn")?.value, f: $("#xf")?.value } : null;
+  sheet(`<div data-detail="${id}">
+    <div class="row"><h2 class="grow">Satz</h2><button class="btn ghost" id="xc">Schließen</button></div>
+    <div class="card">
+      <label class="f">${LANGS[S.native]}</label><textarea id="xn" style="min-height:56px">${esc(prev?.n ?? s.native_text)}</textarea>
+      <label class="f">${LANGS[S.foreign]}</label><textarea id="xf" style="min-height:56px">${esc(prev?.f ?? s.foreign_text)}</textarea>
+      <label class="f">Erklärung / Sprachhinweis</label><textarea id="xe" style="min-height:56px">${esc(s.explanation)}</textarea>
+      <div class="row"><div class="grow"><label class="f">Kategorie</label><input type="text" id="xk" value="${esc(s.category)}"></div><div class="grow"><label class="f">Unterkategorie</label><input type="text" id="xu" value="${esc(s.subcategory)}"></div></div>
+      <div class="row"><div class="grow"><label class="f">Status</label><select id="xs">${opt("pruefen", s.status, "Prüfen")}${opt("lernbereit", s.status, "Lernbereit")}${opt("gelernt", s.status, "Gelernt")}</select></div>
+      <div class="grow"><label class="f">Lernrichtung</label><select id="xd">${opt("both", s.learn_direction, "Beide")}${opt("native_to_foreign", s.learn_direction, "Mutter → Fremd")}${opt("foreign_to_native", s.learn_direction, "Fremd → Mutter")}</select></div></div>
+      <div class="row"><div class="grow"><label class="f">Satztyp</label><input type="text" id="xt" value="${esc(s.sentence_type)}"></div></div>
+      <label class="f">Notiz</label><input type="text" id="xo" value="${esc(s.note)}">
+      <div style="height:12px"></div><button class="btn block" id="xsave">Speichern</button>
+    </div>
+    <div class="card">
+      <h3>Audio</h3>
+      <div class="row">
+        ${s.audio_path ? `<button class="btn sec" id="xp">▶ Anhören</button><button class="btn sec" id="xstop">■ Stoppen</button><button class="btn ghost" id="xr">Ersetzen</button>`
+          : s.audio_status === "in_arbeit" ? `<span class="muted">Wird erstellt …</span>`
+          : `<button class="btn sec" id="xg">Audio erstellen</button>`}
+      </div>
+      ${s.audio_status === "fehler" ? `<p class="small" style="color:var(--hard)">${esc(s.audio_error)}</p>` : ""}
+    </div>
+    <div class="card">
+      <h3>Lernstand</h3>
+      <dl class="kv">
+        <dt>Stufe</dt><dd>${pr ? `${pr.level} von 5` : "neu"}</dd>
+        <dt>Letzte Bewertung</dt><dd>${pr?.difficulty ? esc(pr.difficulty) : "—"}</dd>
+        <dt>Wiederholungen</dt><dd>${pr?.repetitions ?? 0} (Schwer ${pr?.count_hard ?? 0} · Mittel ${pr?.count_medium ?? 0} · Leicht ${pr?.count_easy ?? 0})</dd>
+        <dt>Zuletzt geübt</dt><dd>${pr?.last_trained_at ? new Date(pr.last_trained_at).toLocaleString("de-DE") : "—"}</dd>
+        <dt>Quelle</dt><dd>${esc({ eigen: "Eigener Satz", ki_thema: "KI-Thema", ki_gespraech: "KI-Gespräch", import: "Import" }[s.source] || s.source)}${s.ai_generated ? " · KI" : ""}</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>Sammlungen</h3>
+      ${memberOf.length ? memberOf.map(({ i, c }) => `<div class="row" style="padding:4px 0"><span class="grow">${esc(c.name)}${c.kind === "gespraech" ? " <span class='badge'>Gespräch</span>" : ""}</span><button class="btn ghost" data-rm="${i.id}">Entfernen</button></div>`).join("") : `<p class="muted small" style="margin:0 0 8px">In keiner Sammlung.</p>`}
+      ${addable.length ? `<div class="row" style="margin-top:8px"><select id="xadd" class="grow">${addable.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><button class="btn sec" id="xaddb">Zuordnen</button></div>` : ""}
+    </div>
+    <button class="btn danger block" id="xdel">Satz löschen</button>
+  </div>`);
+  $("#xc").onclick = closeSheet;
+  $("#xsave").onclick = async () => {
+    const patch = { native_text: $("#xn").value.trim(), foreign_text: $("#xf").value.trim(), explanation: $("#xe").value.trim() || null,
+      category: $("#xk").value.trim() || null, subcategory: $("#xu").value.trim() || null, status: $("#xs").value,
+      learn_direction: $("#xd").value, sentence_type: $("#xt").value.trim() || null, note: $("#xo").value.trim() || null };
+    if (!patch.native_text) return flash("Der Satz darf nicht leer sein.", true);
+    const textChanged = patch.foreign_text !== (s.foreign_text || "");
+    try {
+      const { data, error } = await sb.from("sentences").update(patch).eq("id", id).select("*").single();
+      if (error) throw error;
+      Object.assign(s, data);
+      flash("Gespeichert.");
+      if (textChanged && s.audio_path) flash("Fremdsprachiger Text geändert – tippe auf „Ersetzen“, um das Audio neu zu erstellen.");
+      if (s.status !== "pruefen" && !s.audio_path && s.foreign_text) requestAudio(s);
+      openDetail(id); rerenderSoftList();
+    } catch (e) { fail(e); }
+  };
+  $("#xp") && ($("#xp").onclick = (e) => playAudio(s, e.currentTarget));
+  $("#xstop") && ($("#xstop").onclick = stopAudio);
+  $("#xg") && ($("#xg").onclick = () => requestAudio(s));
+  $("#xr") && ($("#xr").onclick = (e) => {
+    if (e.currentTarget.dataset.sure) return requestAudio(s, true);
+    e.currentTarget.dataset.sure = "1"; e.currentTarget.textContent = "Wirklich ersetzen?"; e.currentTarget.style.color = "var(--hard)";
+  });
+  document.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => {
+    const { error } = await sb.from("collection_items").delete().eq("id", b.dataset.rm);
+    if (error) return fail(error);
+    S.items = S.items.filter((i) => i.id !== b.dataset.rm); openDetail(id);
+  });
+  $("#xaddb") && ($("#xaddb").onclick = async () => {
+    const colId = $("#xadd").value;
+    const pos = Math.max(0, ...itemsOf(colId).map((i) => i.position || 0)) + 1;
+    const { data, error } = await sb.from("collection_items").insert({ collection_id: colId, sentence_id: id, position: pos }).select("*").single();
+    if (error) return fail(error);
+    S.items.push(data); openDetail(id);
+  });
+  $("#xdel").onclick = async (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Endgültig löschen? Nochmal tippen"; return; }
+    const { error } = await sb.from("sentences").delete().eq("id", id);
+    if (error) return fail(error);
+    if (s.audio_path) { sb.storage.from("audio").remove([s.audio_path]).catch(() => {}); }
+    S.sentences = S.sentences.filter((x) => x.id !== id); S.items = S.items.filter((i) => i.sentence_id !== id); S.progress.delete(id);
+    S.requeue = S.requeue.filter((r) => r.sentence_id !== id);
+    closeSheet(); render(); flash("Satz gelöscht.");
+  };
+}
+function rerenderSoftList() { if (S.tab === "sammlung") renderLibrary($("#main")); }
+
+function renderCollections(main, seg) {
+  const cols = S.collections;
+  main.innerHTML = seg + `
+  <div class="card">
+    <h3>Neue Sammlung</h3>
+    <input type="text" id="nn" placeholder="Name, z. B. Urlaub Spanien">
+    <div style="height:8px"></div>
+    <input type="text" id="nd" placeholder="Beschreibung (optional)">
+    <div style="height:10px"></div>
+    <button class="btn block" id="nc">Anlegen</button>
+  </div>
+  <div class="card">
+    ${cols.length ? `<div class="list">${cols.map((c) => `<div class="item row" data-cid="${c.id}"><div class="grow"><div class="n">${esc(c.name)}</div>${c.description ? `<div class="small muted">${esc(c.description)}</div>` : ""}</div><span class="badge">${c.kind === "gespraech" ? "Gespräch" : "Sammlung"}</span><span class="small muted">${itemsOf(c.id).length}</span></div>`).join("")}</div>` : `<div class="empty">Noch keine Sammlungen.</div>`}
+  </div>`;
+  main.querySelectorAll(".seg button").forEach((b) => b.onclick = () => { S.lib.view = b.dataset.v; render(); });
+  $("#nc").onclick = async () => {
+    const name = $("#nn").value.trim(); if (!name) return;
+    const { data, error } = await sb.from("collections").insert({ name, description: $("#nd").value.trim() || null, kind: "sammlung", native_lang: S.native, foreign_lang: S.foreign }).select("*").single();
+    if (error) return fail(error);
+    S.collections.push(data); render(); openCollection(data.id);
+  };
+  main.querySelectorAll("[data-cid]").forEach((el) => el.onclick = () => openCollection(el.dataset.cid));
+}
+
+function openCollection(cid, adding = false, q = "") {
+  const c = S.collections.find((x) => x.id === cid); if (!c) return closeSheet();
+  const its = dialogOrder(itemsOf(cid));
+  const inSet = new Set(its.map((i) => i.sentence_id));
+  const ql = q.toLowerCase();
+  const cands = adding ? S.sentences.filter((s) => !inSet.has(s.id) && (!ql || (s.native_text + " " + s.foreign_text).toLowerCase().includes(ql))).slice(0, 60) : [];
+  sheet(`
+    <div class="row"><h2 class="grow">${c.kind === "gespraech" ? "Gespräch" : "Sammlung"}</h2><button class="btn ghost" id="cc">Schließen</button></div>
+    <div class="card">
+      <label class="f">Name</label><input type="text" id="cn2" value="${esc(c.name)}">
+      <label class="f">Beschreibung</label><input type="text" id="cd2" value="${esc(c.description)}">
+      <div style="height:10px"></div><button class="btn sec block" id="csave">Speichern</button>
+    </div>
+    <div class="card">
+      <div class="row"><h3 class="grow">${its.length} Sätze${its.some((i) => i.position == null) ? ' <span class="small muted">· Reihenfolge nach Erstellzeit</span>' : ""}</h3><button class="btn sec" id="cadd">${adding ? "Fertig" : "+ Sätze"}</button></div>
+      ${adding ? `<input type="search" id="cq" placeholder="Sätze suchen …" value="${esc(q)}" style="margin:8px 0">
+        <div class="list">${cands.map((s) => `<div class="item row" data-add="${s.id}"><div class="grow"><div class="n">${esc(s.native_text)}</div><div class="t small">${esc(s.foreign_text)}</div></div><span class="btn ghost">+</span></div>`).join("") || `<div class="empty">Keine weiteren Sätze.</div>`}</div>` :
+      `<div class="list">${its.map((i, k) => { const s = byId(i.sentence_id); if (!s) return ""; return `<div class="item row" style="cursor:default">
+        <div class="grow">${i.speaker ? `<span class="badge">${esc(i.speaker)}</span>` : ""}<span class="n">${esc(s.native_text)}</span><div class="t small">${esc(s.foreign_text)}</div></div>
+        <button class="btn ghost" data-up="${k}" ${k === 0 ? "disabled" : ""} aria-label="nach oben">↑</button>
+        <button class="btn ghost" data-dn="${k}" ${k === its.length - 1 ? "disabled" : ""} aria-label="nach unten">↓</button>
+        <button class="btn ghost" data-rmi="${i.id}" aria-label="entfernen">✕</button></div>`; }).join("")}</div>`}
+    </div>
+    <button class="btn danger block" id="carch">Sammlung archivieren</button>
+    <p class="small muted" style="text-align:center">Archivieren löscht keine Sätze.</p>`);
+  $("#cc").onclick = closeSheet;
+  $("#csave").onclick = async () => {
+    const { data, error } = await sb.from("collections").update({ name: $("#cn2").value.trim() || c.name, description: $("#cd2").value.trim() || null }).eq("id", cid).select("*").single();
+    if (error) return fail(error);
+    Object.assign(c, data); flash("Gespeichert."); render(); openCollection(cid);
+  };
+  $("#cadd").onclick = () => openCollection(cid, !adding);
+  $("#cq") && ($("#cq").oninput = (e) => { const v = e.target.value; openCollection(cid, true, v); const el = $("#cq"); el.focus(); el.setSelectionRange(v.length, v.length); });
+  document.querySelectorAll("[data-add]").forEach((el) => el.onclick = async () => {
+    const pos = Math.max(0, ...its.map((i) => i.position || 0)) + 1;
+    const { data, error } = await sb.from("collection_items").insert({ collection_id: cid, sentence_id: el.dataset.add, position: pos }).select("*").single();
+    if (error) return fail(error);
+    S.items.push(data); openCollection(cid, true, q);
+  });
+  const swap = async (a, b) => {
+    // Positionen neu durchnummerieren und zwei tauschen
+    const order = its.map((i) => i.id); [order[a], order[b]] = [order[b], order[a]];
+    const updates = order.map((id, k) => ({ id, pos: k + 1 }));
+    for (const u of updates) {
+      const it = S.items.find((i) => i.id === u.id);
+      if (it.position !== u.pos) {
+        const { error } = await sb.from("collection_items").update({ position: u.pos }).eq("id", u.id);
+        if (error) return fail(error);
+        it.position = u.pos;
+      }
+    }
+    openCollection(cid);
+  };
+  document.querySelectorAll("[data-up]").forEach((b) => b.onclick = () => swap(+b.dataset.up, +b.dataset.up - 1));
+  document.querySelectorAll("[data-dn]").forEach((b) => b.onclick = () => swap(+b.dataset.dn, +b.dataset.dn + 1));
+  document.querySelectorAll("[data-rmi]").forEach((b) => b.onclick = async () => {
+    const { error } = await sb.from("collection_items").delete().eq("id", b.dataset.rmi);
+    if (error) return fail(error);
+    S.items = S.items.filter((i) => i.id !== b.dataset.rmi); openCollection(cid);
+  });
+  $("#carch").onclick = async (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Wirklich archivieren? Nochmal tippen"; return; }
+    const { error } = await sb.from("collections").update({ archived_at: new Date().toISOString() }).eq("id", cid);
+    if (error) return fail(error);
+    S.collections = S.collections.filter((x) => x.id !== cid); closeSheet(); render(); flash("Sammlung archiviert.");
+  };
+}
+
+// ---------- Start ----------
+async function onSession(session) {
+  const was = S.user?.id;
+  S.user = session?.user || null;
+  if (S.user && S.user.id !== was) {
+    $("#main").innerHTML = `<div class="empty">Lade …</div>`;
+    try { await loadAll(); } catch (e) { fail(e); }
+  }
+  if (!S.user) { S.sentences = []; S.progress = new Map(); }
+  render();
+}
+sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => onSession(session), 0); });
+const { data: { session } } = await sb.auth.getSession();
+await onSession(session);
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+// Edge Function "audio": erzeugt die fremdsprachige MP3 mit ElevenLabs (Tempo 0,80)
+// und legt sie im privaten Bucket "audio" unter <user-id>/<satz-id>.mp3 ab.
+// Ersetzt die frühere Kette monday-Webhook -> Make -> ElevenLabs -> monday.
+// Secrets: ELEVENLABS_API_KEY (Pflicht), ELEVENLABS_VOICE_ID (optional, Standard Charlie),
+//          ELEVENLABS_MODEL (optional, Standard eleven_multilingual_v2)
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const userClient = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
+  });
+  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  let sentenceId = "";
+  let lockedId = ""; // nur einen selbst gesperrten Satz im Fehlerfall markieren
+  try {
+    const { data: { user } } = await userClient.auth.getUser();
+    if (!user) return json({ error: "Nicht angemeldet" }, 401);
+
+    const apiKey = Deno.env.get("ELEVENLABS_API_KEY");
+    // Standard: Stimme "Charlie" aus Sebastians ElevenLabs-Konto, wie in der alten App. Per Secret überschreibbar.
+    const voice = Deno.env.get("ELEVENLABS_VOICE_ID") || "7AJyv0vI6pBx5JTb9p6C";
+    if (!apiKey) return json({ error: "ELEVENLABS_API_KEY fehlt in Supabase" }, 500);
+
+    const body = await req.json();
+    sentenceId = String(body.sentence_id || "");
+    const replace = body.replace === true;
+
+    // Lesen über den Nutzer-Client: RLS stellt sicher, dass es sein eigener Satz ist.
+    const { data: s, error } = await userClient
+      .from("sentences").select("id, owner_id, foreign_text, foreign_lang, audio_path, audio_status")
+      .eq("id", sentenceId).maybeSingle();
+    if (error) throw error;
+    if (!s) return json({ error: "Satz nicht gefunden" }, 404);
+    if (!s.foreign_text?.trim()) return json({ error: "Kein fremdsprachiger Text vorhanden" }, 400);
+    if (s.audio_path && !replace) return json({ ok: true, skipped: "Audio ist bereits vorhanden", audio_path: s.audio_path });
+
+    // Sperre gegen doppelte Erzeugung: nur ein Lauf pro Satz gleichzeitig.
+    const { data: locked } = await admin.from("sentences")
+      .update({ audio_status: "in_arbeit", audio_error: null })
+      .eq("id", s.id).neq("audio_status", "in_arbeit").select("id");
+    if (!locked?.length) return json({ ok: true, skipped: "Audio wird bereits erzeugt" });
+    lockedId = s.id;
+
+    const tts = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`, {
+      method: "POST",
+      headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
+      body: JSON.stringify({
+        text: s.foreign_text,
+        model_id: Deno.env.get("ELEVENLABS_MODEL") || "eleven_multilingual_v2",
+        voice_settings: { speed: 0.8 },
+      }),
+    });
+    if (!tts.ok) throw new Error(`ElevenLabs ${tts.status}: ${(await tts.text()).slice(0, 300)}`);
+    const mp3 = new Uint8Array(await tts.arrayBuffer());
+
+    const path = `${s.owner_id}/${s.id}.mp3`;
+    const up = await admin.storage.from("audio").upload(path, mp3, { contentType: "audio/mpeg", upsert: true });
+    if (up.error) throw up.error;
+
+    await admin.from("sentences").update({ audio_path: path, audio_status: "vorhanden", audio_error: null }).eq("id", s.id);
+    return json({ ok: true, audio_path: path });
+  } catch (e) {
+    const msg = String((e as Error).message || e);
+    if (lockedId) {
+      await admin.from("sentences").update({ audio_status: "fehler", audio_error: msg.slice(0, 500) }).eq("id", lockedId);
+    }
+    return json({ error: msg }, 500);
+  }
+});
