@@ -345,7 +345,21 @@ function loudness(buf) {
   for (let i = 0; i < d.length; i += step) { const v = d[i]; if (Math.abs(v) > 0.01) { sum += v * v; n++; } }
   return n ? Math.sqrt(sum / n) : 0;
 }
-async function playBuffer(arrayBuffer, delay) {
+// Während etwas läuft, wird der gedrückte Knopf zu „Stopp“; nach dem Ende springt er zurück.
+const STOP_HTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> Stopp`;
+let playingBtn = null;
+function markPlaying(btn) {
+  unmarkPlaying();
+  if (!btn) return;
+  btn.dataset.idle = btn.innerHTML; btn.innerHTML = STOP_HTML; btn.classList.add("playing"); playingBtn = btn;
+}
+function unmarkPlaying() {
+  const b = playingBtn; playingBtn = null;
+  if (b && b.dataset.idle != null) { b.innerHTML = b.dataset.idle; delete b.dataset.idle; b.classList.remove("playing"); }
+}
+// Knopf-Klick: läuft dieser Knopf gerade, stoppen – sonst abspielen.
+const toggle = (btn, play) => (btn?.classList.contains("playing") ? stopAudio() : play());
+async function playBuffer(arrayBuffer, delay, btn) {
   audioMode("playback");
   const ctx = await audioCtx();
   const buf = await ctx.decodeAudioData(arrayBuffer);
@@ -355,17 +369,18 @@ async function playBuffer(arrayBuffer, delay) {
   comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 10; comp.attack.value = 0.003; comp.release.value = 0.2;
   src.buffer = buf; src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
   src.start(ctx.currentTime + delay);
-  currentSrc = src; src.onended = () => { if (currentSrc === src) currentSrc = null; };
+  currentSrc = src; markPlaying(btn);
+  src.onended = () => { if (currentSrc === src) { currentSrc = null; unmarkPlaying(); } };
 }
-async function playAudio(s, silent = false) {
+async function playAudio(s, silent = false, btn = null) {
   try {
     stopAudio();
     if (!s?.audio_path) return flash("Für diesen Satz gibt es noch kein Audio.");
     // 0,35 s Vorlauf: Lautsprecher und Bluetooth sind wach, bevor der Satz beginnt
-    await playBuffer(await (await cachedAudio(s.audio_path)).arrayBuffer(), 0.35);
+    await playBuffer(await (await cachedAudio(s.audio_path)).arrayBuffer(), 0.35, btn);
   } catch (e) { if (!silent) fail(e); }
 }
-function stopAudio() { try { currentSrc?.stop(); } catch {} currentSrc = null; }
+function stopAudio() { try { currentSrc?.stop(); } catch {} currentSrc = null; unmarkPlaying(); }
 let prefetching = false;
 async function prefetchAudio() {
   if (prefetching || !("caches" in window)) return;
@@ -766,10 +781,13 @@ function wireSpeak(root, cur) {
     }
   });
   const my = $("#myrec", root);
-  my && (my.onclick = async (e) => {
-    e.stopPropagation(); stopAudio();
-    try { await playBuffer(await P.blob.arrayBuffer(), 0.2); }
-    catch { new Audio(P.url).play().catch(() => {}); }
+  my && (my.onclick = (e) => {
+    e.stopPropagation();
+    toggle(my, async () => {
+      stopAudio();
+      try { await playBuffer(await P.blob.arrayBuffer(), 0.2, my); }
+      catch { new Audio(P.url).play().catch(() => {}); }
+    });
   });
 }
 
@@ -890,7 +908,7 @@ const audioBtn = (s) => s.audio_path ? `<button class="btn sec audio" data-play=
   : s.audio_status === "in_arbeit" ? `<span class="small muted audio">Audio wird erstellt …</span>`
   : s.foreign_text ? `<button class="btn ghost audio" data-mkaudio="${s.id}">${s.audio_status === "fehler" ? "Audio fehlgeschlagen – nochmal versuchen" : "Audio erstellen"}</button>` : "";
 function wireAudio(root) {
-  $$("[data-play]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); playAudio(byId(b.dataset.play)); });
+  $$("[data-play]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); toggle(b, () => playAudio(byId(b.dataset.play), false, b)); });
   $$("[data-mkaudio]", root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); const s = byId(b.dataset.mkaudio); if (s) requestAudio(s, !!s.audio_path); });
 }
 
@@ -1129,7 +1147,7 @@ function openDetail(id) {
       openDetail(id); if (S.tab === "sammlung") render();
     } catch (e) { fail(e); }
   };
-  $("#xp") && ($("#xp").onclick = () => playAudio(s));
+  $("#xp") && ($("#xp").onclick = (e) => { const b = e.currentTarget; toggle(b, () => playAudio(s, false, b)); });
   $("#xstop") && ($("#xstop").onclick = stopAudio);
   $("#xg") && ($("#xg").onclick = () => requestAudio(s));
   $("#xr") && ($("#xr").onclick = (e) => { const b = e.currentTarget;
