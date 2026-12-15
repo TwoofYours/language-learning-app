@@ -71,7 +71,11 @@ Gib zurück:
  "pitfalls": ["typischer Fehler und wie man ihn vermeidet"],
  "exercises": [{"type": "gap", "prompt": "Satz auf ${c.name} mit ___", "hint": "Übersetzung oder Hinweis auf ${nat}", "answer": "...", "accept": ["..."], "explanation": "kurz, warum"},
                {"type": "choice", "prompt": "Satz mit ___", "hint": "...", "options": ["...", "...", "..."], "answer": "eine der Optionen", "explanation": "..."}]}
-2-4 Abschnitte mit Tabellen, wo sie helfen (z. B. Konjugation). 6-8 Beispiele. 2-4 typische Fehler. 12 Übungen, gemischt, vom Leichten zum Schweren.`;
+2-4 Abschnitte mit Tabellen, wo sie helfen (z. B. Konjugation). 6-8 Beispiele. 2-4 typische Fehler. 12 Übungen, gemischt, vom Leichten zum Schweren.
+Zusätzlich das Feld "spoken": eine Sprechfassung zum Vorlesen der Lektion (ohne Übungen), höchstens etwa 2500 Zeichen.
+Tabellen und Aufzählungen darin in natürliche, gut hörbare Sätze umwandeln; keine Markdown-Zeichen, keine Klammern mit Abkürzungen.
+Aufgeteilt in Abschnitte, die jeweils nur eine Sprache enthalten: [{"lang": "${b.native_lang}", "text": "Erklärung auf ${nat}"}, {"lang": "${t.id.split("-")[0]}", "text": "Beispielwort oder -satz auf ${c.name}"}, ...].
+Jedes ${c.name}e Wort und jeder ${c.name}e Satz steht in einem eigenen Abschnitt mit lang "${t.id.split("-")[0]}", damit es in richtiger Aussprache vorgelesen wird.`;
   }
   throw new Error("unbekannter Modus");
 }
@@ -88,6 +92,8 @@ Prüfe die Lektion gründlich und verbessere sie:
 4. Übungen: Jede muss genau eine eindeutige Lösung haben. Fehlende gleichwertige Lösungen in "accept" ergänzen. Bei "choice" genau eine richtige Option, und "answer" muss wörtlich einer Option entsprechen. Lücken immer als ___.
 5. Nichts behandeln, was nicht zu Thema und Niveau gehört; Späteres höchstens als kurzer Ausblick.
 Behalte den Aufbau sowie Anzahl und Reihenfolge der Übungen bei; eine fehlerhafte Übung ersetzt du an derselben Stelle.
+Ist das Feld "spoken" (Sprechfassung) vorhanden, prüfe es ebenso und halte es passend zur korrigierten Lektion; jeder Abschnitt enthält nur eine Sprache.
+Achte auf gültiges JSON: Anführungszeichen innerhalb von Texten als „…“ oder mit Backslash maskieren.
 Gib die vollständige, korrigierte Lektion im selben JSON-Format zurück und ergänze das Feld "review_notes": ["kurz, was geändert wurde"] (leer, wenn nichts zu ändern war).
 Lektion:
 ${JSON.stringify(lesson)}`;
@@ -102,6 +108,7 @@ function validLesson(l: any): string | null {
     if (e.type === "choice" && !(Array.isArray(e.options) && e.options.includes(e.answer))) return "Auswahl-Übung ohne richtige Option";
     if (e.type === "gap" && !String(e.prompt).includes("___")) return "Lücken-Übung ohne Lücke";
   }
+  if (l.spoken !== undefined && !(Array.isArray(l.spoken) && l.spoken.every((x: any) => x?.lang && x?.text))) delete l.spoken;
   return null;
 }
 
@@ -150,7 +157,7 @@ Deno.serve(async (req) => {
       const rr = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-        body: JSON.stringify({ model: rmodel, max_tokens: 10000, system: SYSTEM, messages: [{ role: "user", content: reviewPrompt(t, row.content, nat) }] }),
+        body: JSON.stringify({ model: rmodel, max_tokens: 14000, system: SYSTEM, messages: [{ role: "user", content: reviewPrompt(t, row.content, nat) }] }),
       });
       const rd = await rr.json();
       if (!rr.ok) return json({ error: rd?.error?.message || `Claude-Fehler ${rr.status}` }, 502);
@@ -176,7 +183,7 @@ Deno.serve(async (req) => {
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model,
-        max_tokens: mode === "translate" ? 600 : mode === "lesson" ? 8000 : 3000,
+        max_tokens: mode === "translate" ? 600 : mode === "lesson" ? 11000 : 3000,
         system: SYSTEM,
         messages: [{ role: "user", content: prompt(mode, body) }],
       }),

@@ -370,7 +370,7 @@ async function playBuffer(arrayBuffer, delay, btn) {
   src.buffer = buf; src.connect(gain); gain.connect(comp); comp.connect(ctx.destination);
   src.start(ctx.currentTime + delay);
   currentSrc = src; markPlaying(btn);
-  src.onended = () => { if (currentSrc === src) { currentSrc = null; unmarkPlaying(); } };
+  return new Promise((done) => { src.onended = () => { if (currentSrc === src) { currentSrc = null; unmarkPlaying(); } done(); }; });
 }
 async function playAudio(s, silent = false, btn = null) {
   try {
@@ -422,7 +422,7 @@ async function insertSentences(rows) {
 }
 
 // ---------- Rahmen ----------
-function setTab(t) { stopAudio(); S.tab = t; store.set("tab", t); render(); }
+function setTab(t) { stopAudio(); if (typeof stopReading === "function") stopReading(); S.tab = t; store.set("tab", t); render(); }
 $$("nav.tabs button").forEach((b) => b.onclick = () => setTab(b.dataset.tab));
 $("#pairBtn").onclick = () => openPairSheet(false);
 $("#me").onclick = openAccount;
@@ -1357,7 +1357,7 @@ function renderLesson(main, t) {
   main.innerHTML = back + `
     <p class="title">${esc(l.title)}</p>
     <p class="sub">${esc(t.level)} · ${esc(l.summary || "")}</p>
-    <button class="btn block" id="gpractice" style="margin-bottom:14px">Üben · ${n} Aufgaben</button>
+    <div class="row" style="margin-bottom:14px"><button class="btn grow" id="gpractice">Üben · ${n} Aufgaben</button>${l.spoken?.length ? `<button class="btn sec" id="gread">${READ_HTML}</button>` : ""}</div>
     ${(l.sections || []).map((s) => `<div class="card"><h3>${esc(s.heading)}</h3><div style="line-height:1.55">${md(s.text)}</div>
       ${s.table?.rows?.length ? `<div style="overflow-x:auto;margin-top:12px"><table class="gt">${s.table.head?.length ? `<thead><tr>${s.table.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>` : ""}<tbody>${s.table.rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? "fg" : ""}">${md(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</div>`).join("")}
     ${l.examples?.length ? `<div class="card"><h3>Beispiele</h3><div class="list">${l.examples.map((e, i) => `<div class="item row" style="cursor:default;align-items:flex-start">
@@ -1366,7 +1366,8 @@ function renderLesson(main, t) {
       <p class="small muted" style="margin:6px 0 0">Der Lautsprecher liest mit der Stimme deines Geräts vor. Mit dem Plus wird das Beispiel ein Lernsatz mit Audio von Charlie.</p></div>` : ""}
     ${l.pitfalls?.length ? `<div class="card" style="background:var(--warns);border-color:transparent"><h3 style="color:var(--warn)">Typische Fehler</h3>${l.pitfalls.map((p) => `<p style="margin:6px 0">${md(p)}</p>`).join("")}</div>` : ""}
     <button class="btn block" id="gpractice2">Üben · ${n} Aufgaben</button>`;
-  $("#gback", main).onclick = () => { G.topic = null; render(); };
+  $("#gback", main).onclick = () => { stopReading(); G.topic = null; render(); };
+  $("#gread", main) && ($("#gread", main).onclick = (e) => readLesson(t, l, e.currentTarget));
   [$("#gpractice", main), $("#gpractice2", main)].forEach((b) => b.onclick = () => startPractice([t.id]));
   $$("[data-say]", main).forEach((b) => b.onclick = () => say(l.examples[+b.dataset.say].foreign, S.foreign));
   $$("[data-take]", main).forEach((b) => b.onclick = async () => {
@@ -1377,6 +1378,55 @@ function renderLesson(main, t) {
       flash("Als Lernsatz übernommen."); b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; b.style.color = "var(--ok)"; requestAudio(s); }
     catch (err) { fail(err); b.disabled = false; }
   });
+}
+
+// ---------- Lektion vorlesen: Deutsch mit der Handystimme, Fremdsprache mit Charlie ----------
+const READ_HTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg> Vorlesen`;
+const R = { on: false, btn: null };
+function sayAsync(text, lang) {
+  return new Promise((done) => {
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = VOICE_LANG[lang] || lang; u.rate = 0.95;
+      const v = speechSynthesis.getVoices().find((x) => x.lang?.toLowerCase().startsWith(u.lang.toLowerCase().slice(0, 2)));
+      if (v) u.voice = v;
+      let t = null;
+      const fin = () => { clearTimeout(t); done(); };
+      u.onend = u.onerror = fin;
+      t = setTimeout(fin, 2500 + text.length * 110); // falls das Gerät das Ende nicht meldet
+      speechSynthesis.speak(u);
+    } catch { done(); }
+  });
+}
+async function lessonSegment(t, i) {
+  const key = `lessons/${t.id}-${S.native}-${i}`, cache = await caches.open("audio-v1");
+  let res = await cache.match(key);
+  if (!res) {
+    const { data, error } = await sb.functions.invoke("audio", { body: { lesson_topic: t.id, native_lang: S.native, segment: i } });
+    if (error || data?.error) throw new Error(data?.error || "Audio nicht verfügbar");
+    const r = await fetch(data.url);
+    if (!r.ok) throw new Error("Audio konnte nicht geladen werden");
+    await cache.put(key, r.clone()); res = r;
+  }
+  return res.arrayBuffer();
+}
+function stopReading() {
+  if (!R.on) return;
+  R.on = false; try { speechSynthesis.cancel(); } catch {}
+  stopAudio();
+  if (R.btn) { R.btn.innerHTML = READ_HTML; R.btn = null; }
+}
+async function readLesson(t, l, btn) {
+  if (R.on) return stopReading();
+  stopAudio(); R.on = true; R.btn = btn; btn.innerHTML = STOP_HTML;
+  const lang = t.id.split("-")[0];
+  for (let i = 0; i < l.spoken.length && R.on; i++) {
+    const seg = l.spoken[i];
+    if (seg.lang !== lang) { await sayAsync(seg.text, seg.lang || S.native); continue; }
+    try { const ended = await playBuffer(await lessonSegment(t, i), 0.15); await ended; }
+    catch { if (R.on) await sayAsync(seg.text, lang); } // ohne Netz oder Guthaben: Handystimme in der Fremdsprache
+  }
+  if (R.on) { R.on = false; if (R.btn) { R.btn.innerHTML = READ_HTML; R.btn = null; } }
 }
 
 // ---------- Üben ----------
