@@ -54,7 +54,8 @@ textarea{min-height:88px;resize:none;overflow:hidden;field-sizing:content}
 .btn:active{transform:scale(.98)}
 .btn.sec{background:var(--card);color:var(--ink);border-color:var(--line)}
 .btn.ghost{background:none;color:var(--mute);padding:6px 10px;min-height:38px;font-weight:500}
-.btn.askb{color:var(--y);padding-left:0}
+.btn.askb{min-height:34px;padding:5px 12px 5px 10px;gap:6px;border:1px solid var(--y2);background:var(--ysoft);color:var(--y);border-radius:999px;font-size:14px;font-weight:600}
+.btn.askb:hover{filter:brightness(.97)}
 .btn.danger{background:var(--card);color:var(--bad);border-color:var(--line)}
 .btn.block{width:100%}
 .btn:disabled{opacity:.5;cursor:default}
@@ -487,42 +488,66 @@ function autosize(root) {
 function closeSheet() { stopAudio(); $("#sheet").innerHTML = ""; delete $("#sheet").dataset.locked; }
 
 // ---------- Rückfrage an die KI zu einem Satz und seiner Erklärung ----------
-const askBtn = (key) => `<button type="button" class="btn ghost askb" data-ask="${esc(key)}">Rückfrage stellen</button>`;
+const ASK_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z"/><path d="M9.8 9.7a2.3 2.3 0 0 1 4.4.9c0 1.5-2.2 2-2.2 3.1"/><path d="M12 16.6h.01"/></svg>`;
+const askBtn = (key, label = "Rückfrage stellen") => `<button type="button" class="btn askb" data-ask="${esc(key)}">${ASK_ICON}${esc(label)}</button>`;
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-ask]"); if (!b) return;
   e.preventDefault(); e.stopPropagation(); openAsk(b.dataset.ask);
 }, true);
+// Schlüssel: Satz-ID oder "draft" (Satz, Haiku) · "L::<Thema>::<Abschnitt|all>" oder "X" (Lektion bzw. Übung, Sonnet)
 function openAsk(key) {
-  let ctx, back = null;
+  let ctx, req, head, back = null, canKeep = false, QUICK;
   const C = S.collect;
-  if (key === "draft") {
-    if (!C.draft) return;
-    ["dn:native_text", "df:foreign_text", "de:explanation"].forEach((p) => { const [i, f] = p.split(":"); if ($("#" + i)) C.draft[f] = $("#" + i).value; });
-    ctx = { native_text: C.draft.native_text, foreign_text: C.draft.foreign_text, explanation: C.draft.explanation };
-  } else {
-    const s = byId(key); if (!s) return;
-    ctx = { native_text: s.native_text, foreign_text: s.foreign_text, explanation: s.explanation };
-    if ($("#sheet [data-detail]")) back = () => openDetail(s.id);
-  }
+  if (key === "draft" || byId(key)) {
+    if (key === "draft") {
+      if (!C.draft) return;
+      ["dn:native_text", "df:foreign_text", "de:explanation"].forEach((p) => { const [i, f] = p.split(":"); if ($("#" + i)) C.draft[f] = $("#" + i).value; });
+      ctx = { native_text: C.draft.native_text, foreign_text: C.draft.foreign_text, explanation: C.draft.explanation };
+    } else {
+      const s = byId(key);
+      ctx = { native_text: s.native_text, foreign_text: s.foreign_text, explanation: s.explanation };
+      if ($("#sheet [data-detail]")) back = () => openDetail(s.id);
+    }
+    req = ctx; canKeep = true;
+    QUICK = ["Warum sagt man das so?", "Wie kann man es noch sagen?", "Erklär mir die Grammatik", "Wie spricht man das aus?"];
+    head = `<div class="t" style="font-family:var(--serif);color:var(--y);font-size:19px">${esc(ctx.foreign_text)}</div>
+      <div class="small muted" style="margin-top:2px">${esc(ctx.native_text)}</div>
+      ${ctx.explanation ? `<div class="small" style="margin-top:8px;line-height:1.5;white-space:pre-line">${esc(ctx.explanation)}</div>` : ""}`;
+  } else if (key.startsWith("L::") || key === "X") {
+    let topic, focus = "", title;
+    if (key === "X") {
+      const P = G.practice, ex = P?.cur; if (!ex) return;
+      topic = ex.topic;
+      focus = `Übung (${ex.type === "choice" ? "Auswahl" : "Lücke"}): ${ex.prompt}${ex.options ? `\nOptionen: ${ex.options.join(" / ")}` : ""}\nRichtige Lösung: ${ex.answer}${P.given ? `\nMeine Antwort: ${P.given}` : ""}${ex.explanation ? `\nErklärung: ${ex.explanation}` : ""}`;
+      title = ex.prompt.replace("___", ex.answer);
+    } else {
+      const [, tid, sec] = key.split("::"); topic = tid;
+      const l = store.get(lessonKey(tid)), sc = sec !== "all" && l?.sections?.[+sec];
+      if (sc) focus = `Abschnitt „${sc.heading}“: ${sc.text}`;
+      title = sc ? sc.heading : (l?.title || topicById(tid)?.title || "");
+    }
+    const t = topicById(topic);
+    req = { topic_id: topic, focus };
+    QUICK = ["Kannst du das einfacher erklären?", "Gib mir mehr Beispiele", "Wann benutzt man das nicht?", "Was ist der Unterschied zum Deutschen?"];
+    head = `<div class="small muted">${esc(t ? `${t.level} · ${t.title}` : "Grundlagen")}</div>
+      <div style="font-weight:600;margin-top:2px">${esc(title)}</div>`;
+  } else return;
   const msgs = [];
-  const QUICK = ["Warum sagt man das so?", "Wie kann man es noch sagen?", "Erklär mir die Grammatik", "Wie spricht man das aus?"];
   sheet(`<div>
     <div class="row"><h2 class="grow">Rückfrage</h2><button class="btn ghost" id="akx">${back ? "Zurück" : "Schließen"}</button></div>
-    <div class="card"><div class="t" style="font-family:var(--serif);color:var(--y);font-size:19px">${esc(ctx.foreign_text)}</div>
-      <div class="small muted" style="margin-top:2px">${esc(ctx.native_text)}</div>
-      ${ctx.explanation ? `<div class="small" style="margin-top:8px;line-height:1.5">${esc(ctx.explanation)}</div>` : ""}</div>
+    <div class="card">${head}</div>
     <div id="aklog"></div>
     <div class="chips" id="akq" style="margin:4px 0 10px">${QUICK.map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("")}</div>
     <textarea id="akin" style="min-height:56px" placeholder="Was möchtest du dazu wissen?"></textarea>
     <div style="height:10px"></div><button class="btn block" id="akgo">Fragen</button>
-    <p class="small muted" style="margin:8px 0 0">Antwortet die KI (Claude Haiku). Kostet pro Frage nur Bruchteile eines Cents.</p>
+    <p class="small muted" style="margin:8px 0 0">${canKeep ? "Antwortet Claude Haiku – pro Frage nur Bruchteile eines Cents." : "Antwortet Claude Sonnet mit der ganzen Lektion im Blick – pro Frage etwa 1 bis 3 Cent."}</p>
   </div>`);
   const log = $("#aklog"), go = $("#akgo"), inp = $("#akin");
   const draw = () => {
     log.innerHTML = msgs.map((m, i) => m.role === "user"
       ? `<div class="card" style="background:var(--sunk);margin-bottom:8px"><b>${esc(m.content)}</b></div>`
       : `<div class="card" style="margin-bottom:8px;line-height:1.55">${md(m.content)}
-          <div style="margin-top:10px"><button type="button" class="btn ghost" data-keep="${i}">${m.kept ? "Zur Erklärung hinzugefügt ✓" : "Zur Erklärung hinzufügen"}</button></div></div>`).join("");
+          ${canKeep ? `<div style="margin-top:10px"><button type="button" class="btn ghost" data-keep="${i}">${m.kept ? "Zur Erklärung hinzugefügt ✓" : "Zur Erklärung hinzufügen"}</button></div>` : ""}</div>`).join("");
     $$("[data-keep]", log).forEach((b) => b.onclick = () => keep(+b.dataset.keep));
     log.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
@@ -547,14 +572,14 @@ function openAsk(key) {
     msgs.push({ role: "user", content: q }); inp.value = ""; draw();
     go.disabled = true; go.innerHTML = '<span class="spin"></span> Einen Moment …';
     try {
-      const r = await ai({ mode: "ask", ...ctx, messages: msgs.map(({ role, content }) => ({ role, content })) });
+      const r = await ai({ mode: "ask", ...req, messages: msgs.map(({ role, content }) => ({ role, content })) });
       msgs.push({ role: "assistant", content: r.answer });
     } catch (e) { msgs.pop(); inp.value = q; fail(e); }
     go.disabled = false; go.textContent = "Fragen"; draw();
   };
   go.onclick = () => ask(inp.value);
   $$("#akq .chip").forEach((c) => c.onclick = () => ask(c.textContent));
-  $("#akx").onclick = () => { if (back) back(); else { closeSheet(); if (S.tab === "lernen" || S.tab === "sammlung") render(); } };
+  $("#akx").onclick = () => { if (back) back(); else { closeSheet(); if (canKeep && (S.tab === "lernen" || S.tab === "sammlung")) render(); } };
 }
 
 // ---------- Anmeldung (wie Portal und Module: Link oder Code per E-Mail) ----------
@@ -1432,13 +1457,15 @@ function renderLesson(main, t) {
     <p class="title">${esc(l.title)}</p>
     <p class="sub">${esc(t.level)} · ${esc(l.summary || "")}</p>
     <div class="row" style="margin-bottom:14px"><button class="btn grow" id="gpractice">Üben · ${n} Aufgaben</button>${l.spoken?.length ? `<button class="btn sec" id="gread">${READ_HTML}</button>` : ""}</div>
-    ${(l.sections || []).map((s) => `<div class="card"><h3>${esc(s.heading)}</h3><div style="line-height:1.55">${md(s.text)}</div>
-      ${s.table?.rows?.length ? `<div style="overflow-x:auto;margin-top:12px"><table class="gt">${s.table.head?.length ? `<thead><tr>${s.table.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>` : ""}<tbody>${s.table.rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? "fg" : ""}">${md(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</div>`).join("")}
+    ${(l.sections || []).map((s, si) => `<div class="card"><h3>${esc(s.heading)}</h3><div style="line-height:1.55">${md(s.text)}</div>
+      ${s.table?.rows?.length ? `<div style="overflow-x:auto;margin-top:12px"><table class="gt">${s.table.head?.length ? `<thead><tr>${s.table.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>` : ""}<tbody>${s.table.rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? "fg" : ""}">${md(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
+      <div style="margin-top:12px">${askBtn(`L::${t.id}::${si}`)}</div></div>`).join("")}
     ${l.examples?.length ? `<div class="card"><h3>Beispiele</h3><div class="list">${l.examples.map((e, i) => `<div class="item row" style="cursor:default;align-items:flex-start">
       <div class="grow"><div class="t">${esc(e.foreign)}</div><div class="small">${esc(e.native)}</div>${e.note ? `<div class="small muted">${esc(e.note)}</div>` : ""}</div>
       <button class="btn ghost icon" data-say="${i}" aria-label="Vorlesen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button><button class="btn ghost icon" data-take="${i}" aria-label="Als Lernsatz übernehmen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>`).join("")}</div>
       <p class="small muted" style="margin:6px 0 0">Der Lautsprecher liest mit der Stimme deines Geräts vor. Mit dem Plus wird das Beispiel ein Lernsatz mit Audio von Charlie.</p></div>` : ""}
     ${l.pitfalls?.length ? `<div class="card" style="background:var(--warns);border-color:transparent"><h3 style="color:var(--warn)">Typische Fehler</h3>${l.pitfalls.map((p) => `<p style="margin:6px 0">${md(p)}</p>`).join("")}</div>` : ""}
+    <div style="margin:2px 0 14px">${askBtn(`L::${t.id}::all`, "Rückfrage zur ganzen Lektion")}</div>
     <button class="btn block" id="gpractice2">Üben · ${n} Aufgaben</button>`;
   $("#gback", main).onclick = () => { stopReading(); G.topic = null; render(); };
   $("#gread", main) && ($("#gread", main).onclick = (e) => readLesson(t, l, e.currentTarget));
@@ -1542,7 +1569,8 @@ function renderPractice(main) {
       <div class="prompt" style="font-size:24px">${prompt}</div>
       ${ex.hint ? `<div class="small muted" style="margin-top:10px">${esc(ex.hint)}</div>` : ""}
       ${r ? `<div class="verdict ${r}">${r === "right" ? "Richtig!" : r === "near" ? `Fast – achte auf die Schreibweise: <b>${esc(ex.answer)}</b>` : `Richtig wäre: <b>${esc(ex.answer)}</b>${P.given ? ` <span class="muted">(du: ${esc(P.given)})</span>` : ""}`}</div>
-        ${ex.explanation ? `<div class="small" style="margin-top:8px;line-height:1.5">${md(ex.explanation)}</div>` : ""}` : ""}
+        ${ex.explanation ? `<div class="small" style="margin-top:8px;line-height:1.5">${md(ex.explanation)}</div>` : ""}
+        <div style="margin-top:12px">${askBtn("X")}</div>` : ""}
     </div>
     ${r ? `<div class="row"><button class="btn sec icon" id="gsay" aria-label="Vorlesen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg></button><button class="btn grow" id="gnext">${P.done >= P.total ? "Auswertung" : "Weiter"}</button></div>`
       : ex.type === "choice" ? `<div class="choices">${P.order.map((o) => `<button class="btn sec" data-opt="${esc(o)}">${esc(o)}</button>`).join("")}</div>`

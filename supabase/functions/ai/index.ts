@@ -1,7 +1,7 @@
 // Edge Function "ai": Übersetzen, Themen-Sätze und Gespräche mit Claude erzeugen.
 // Modus "lesson": Grammatik-Lektion für den Bereich „Grundlagen“ – einmal erzeugt, dann für alle gespeichert.
 // Secrets: ANTHROPIC_API_KEY (Pflicht), ANTHROPIC_MODEL (optional, Standard claude-haiku-5-5),
-//          ANTHROPIC_LESSON_MODEL (optional, Standard claude-opus-5-5 – Lektionen sollen besonders sorgfältig sein)
+//          ANTHROPIC_LESSON_MODEL (optional, Standard claude-sonnet-5-5 – schreibt Lektionen und liest sie ein zweites Mal gegen)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { CURRICULUM, topicById } from "./curriculum.js";
 
@@ -80,7 +80,7 @@ Jedes ${c.name}e Wort und jeder ${c.name}e Satz steht in einem eigenen Abschnitt
   throw new Error("unbekannter Modus");
 }
 
-// Korrekturdurchgang: Opus liest die fertige Lektion wie eine Lektorin gegen und gibt sie verbessert zurück.
+// Korrekturdurchgang: Sonnet liest die fertige Lektion wie eine Lektorin gegen und gibt sie verbessert zurück.
 function reviewPrompt(t: any, lesson: any, nat: string): string {
   const c = CURRICULUM[t.id.split("-")[0]];
   return `Du bist eine erfahrene Lektorin für Sprachlehrbücher: ${c.name}, Niveau ${t.level} des Gemeinsamen Europäischen Referenzrahmens, Maßstab ${c.source}.
@@ -153,7 +153,7 @@ Deno.serve(async (req) => {
       if (!row) return json({ error: "Lektion fehlt" }, 404);
       if (row.reviewed) return json({ result: row.content, reviewed: true });
       const nat = String(body.native_name || LANG[body.native_lang] || body.native_lang);
-      const rmodel = Deno.env.get("ANTHROPIC_LESSON_MODEL") || "claude-opus-5-5";
+      const rmodel = Deno.env.get("ANTHROPIC_LESSON_MODEL") || "claude-sonnet-5-5";
       const rr = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
@@ -179,17 +179,27 @@ Deno.serve(async (req) => {
         .filter((m: any) => m.content.trim());
       if (!hist.length || hist[hist.length - 1].role !== "user") return json({ error: "Keine Frage" }, 400);
       while (hist.length && hist[0].role !== "user") hist.shift();
-      hist[0].content = `Satz auf ${nat}: "${cut(body.native_text, 400)}"\nAuf ${fgn}: "${cut(body.foreign_text, 400)}"\n${body.explanation ? `Erklärung dazu: "${cut(body.explanation, 800)}"\n` : ""}\nMeine Frage: ${hist[0].content}`;
-      const amodel = Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5";
+      // Rückfrage zu einer Grundlagen-Lektion: Lektion kommt aus der Datenbank, Antwort von Sonnet.
+      const t = body.topic_id ? topicById(body.topic_id) : null;
+      let amodel = Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5", maxTok = 700, words = 120, about = "einem Satz";
+      if (t) {
+        admin = admin || createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+        const { data: row } = await admin.from("grammar_lessons").select("content").eq("topic_id", t.id).eq("native_lang", String(body.native_lang || "de").slice(0, 8)).maybeSingle();
+        const { exercises: _e, spoken: _s, review_notes: _r, ...lesson } = row?.content || {};
+        hist[0].content = `Lektion (${t.level}, „${t.title}“):\n${cut(JSON.stringify(lesson), 9000)}\n${body.focus ? `\nMeine Frage bezieht sich hierauf:\n${cut(body.focus, 1500)}\n` : ""}\nMeine Frage: ${hist[0].content}`;
+        amodel = Deno.env.get("ANTHROPIC_ASK_LESSON_MODEL") || "claude-sonnet-5-5"; maxTok = 1200; words = 200; about = "einer Grammatik-Lektion";
+      } else {
+        hist[0].content = `Satz auf ${nat}: "${cut(body.native_text, 400)}"\nAuf ${fgn}: "${cut(body.foreign_text, 400)}"\n${body.explanation ? `Erklärung dazu: "${cut(body.explanation, 800)}"\n` : ""}\nMeine Frage: ${hist[0].content}`;
+      }
       const ar = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
         body: JSON.stringify({
-          model: amodel, max_tokens: 700,
-          system: `Du bist ein geduldiger, präziser Sprachlehrer für ${fgn}. Die lernende Person hat die Muttersprache ${nat} und stellt eine Rückfrage zu einem Satz.
-Antworte auf ${nat}, kurz und konkret (höchstens etwa 120 Wörter), ohne Einleitung und ohne Wiederholung der Frage.
+          model: amodel, max_tokens: maxTok,
+          system: `Du bist ein geduldiger, präziser Sprachlehrer für ${fgn}. Die lernende Person hat die Muttersprache ${nat} und stellt eine Rückfrage zu ${about}.
+Antworte auf ${nat}, kurz und konkret (höchstens etwa ${words} Wörter), ohne Einleitung und ohne Wiederholung der Frage.
 Beispiele auf ${fgn} immer mit Übersetzung. **fett** ist erlaubt, keine Überschriften, keine Tabellen, kein Markdown sonst.
-Ist der Satz oder die Erklärung fehlerhaft, sag es ehrlich und nenne die richtige Form.`,
+Ist etwas im Satz, in der Erklärung oder in der Lektion fehlerhaft, sag es ehrlich und nenne die richtige Form.`,
           messages: hist,
         }),
       });
@@ -206,7 +216,7 @@ Ist der Satz oder die Erklärung fehlerhaft, sag es ehrlich und nenne die richti
       const { data: cached } = await admin.from("grammar_lessons").select("content").eq("topic_id", body.topic_id).eq("native_lang", body.native_lang).maybeSingle();
       if (cached) return json({ result: cached.content, cached: true });
     }
-    const model = mode === "lesson" ? (Deno.env.get("ANTHROPIC_LESSON_MODEL") || "claude-opus-5-5") : (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5");
+    const model = mode === "lesson" ? (Deno.env.get("ANTHROPIC_LESSON_MODEL") || "claude-sonnet-5-5") : (Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5");
 
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
