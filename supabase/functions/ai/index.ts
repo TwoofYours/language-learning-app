@@ -143,7 +143,7 @@ Deno.serve(async (req) => {
     if (mode === "translate" && !String(body.text || "").trim()) return json({ error: "Kein Text" }, 400);
     if ((mode === "topic" || mode === "conversation") && !String(body.topic || "").trim()) return json({ error: "Kein Thema" }, 400);
 
-    if (isJob && mode !== "lesson" && mode !== "review") return json({ error: "Nicht erlaubt" }, 403);
+    if (isJob && mode !== "lesson" && mode !== "review" && mode !== "ask") return json({ error: "Nicht erlaubt" }, 403);
     if (mode === "review") {
       const t = topicById(body.topic_id);
       if (!t) return json({ error: "Unbekanntes Thema" }, 400);
@@ -181,13 +181,13 @@ Deno.serve(async (req) => {
       while (hist.length && hist[0].role !== "user") hist.shift();
       // Rückfrage zu einer Grundlagen-Lektion: Lektion kommt aus der Datenbank, Antwort von Sonnet.
       const t = body.topic_id ? topicById(body.topic_id) : null;
-      let amodel = Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5", maxTok = 700, words = 120, about = "einem Satz";
+      let amodel = Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5", maxTok = 2000, words = 120, about = "einem Satz";
       if (t) {
         admin = admin || createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
         const { data: row } = await admin.from("grammar_lessons").select("content").eq("topic_id", t.id).eq("native_lang", String(body.native_lang || "de").slice(0, 8)).maybeSingle();
         const { exercises: _e, spoken: _s, review_notes: _r, ...lesson } = row?.content || {};
         hist[0].content = `Lektion (${t.level}, „${t.title}“):\n${cut(JSON.stringify(lesson), 9000)}\n${body.focus ? `\nMeine Frage bezieht sich hierauf:\n${cut(body.focus, 1500)}\n` : ""}\nMeine Frage: ${hist[0].content}`;
-        amodel = Deno.env.get("ANTHROPIC_ASK_LESSON_MODEL") || "claude-sonnet-5-5"; maxTok = 1200; words = 200; about = "einer Grammatik-Lektion";
+        amodel = Deno.env.get("ANTHROPIC_ASK_LESSON_MODEL") || "claude-sonnet-5-5"; maxTok = 3000; words = 200; about = "einer Grammatik-Lektion";
       } else {
         hist[0].content = `Satz auf ${nat}: "${cut(body.native_text, 400)}"\nAuf ${fgn}: "${cut(body.foreign_text, 400)}"\n${body.explanation ? `Erklärung dazu: "${cut(body.explanation, 800)}"\n` : ""}\nMeine Frage: ${hist[0].content}`;
       }
@@ -206,7 +206,10 @@ Ist etwas im Satz, in der Erklärung oder in der Lektion fehlerhaft, sag es ehrl
       const ad = await ar.json();
       if (!ar.ok) return json({ error: ad?.error?.message || `Claude-Fehler ${ar.status}` }, 502);
       const answer = (ad.content?.find((c: any) => c.type === "text")?.text ?? "").trim();
-      if (!answer) return json({ error: "Keine Antwort erhalten" }, 502);
+      if (!answer) {
+        console.log("ask: leere Antwort", JSON.stringify({ stop: ad.stop_reason, types: (ad.content || []).map((c: any) => c.type), usage: ad.usage }));
+        return json({ error: `Keine Antwort erhalten (${ad.stop_reason || "unbekannt"})` }, 502);
+      }
       return json({ result: { answer }, usage: ad.usage });
     }
     if (mode === "lesson") {
@@ -223,7 +226,7 @@ Ist etwas im Satz, in der Erklärung oder in der Lektion fehlerhaft, sag es ehrl
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model,
-        max_tokens: mode === "translate" ? 600 : mode === "lesson" ? 11000 : 3000,
+        max_tokens: mode === "translate" ? 2000 : mode === "lesson" ? 11000 : 6000,
         system: SYSTEM,
         messages: [{ role: "user", content: prompt(mode, body) }],
       }),
