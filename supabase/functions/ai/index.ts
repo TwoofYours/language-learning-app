@@ -169,6 +169,36 @@ Deno.serve(async (req) => {
       await admin.from("grammar_lessons").update({ content: fixed, reviewed: true, model: `${row.model} + Lektorat ${rmodel}` }).eq("topic_id", t.id).eq("native_lang", body.native_lang);
       return json({ result: fixed, reviewed: true });
     }
+    if (mode === "ask") {
+      // Rückfrage zu einem Satz und seiner Erklärung; kurze Antwort als Text, mit Gesprächsverlauf.
+      const nat = String(body.native_name || LANG[body.native_lang] || body.native_lang).slice(0, 40);
+      const fgn = String(body.foreign_name || LANG[body.foreign_lang] || body.foreign_lang).slice(0, 40);
+      const cut = (v: unknown, n: number) => String(v ?? "").slice(0, n);
+      const hist = (Array.isArray(body.messages) ? body.messages : []).slice(-8)
+        .map((m: any) => ({ role: m?.role === "assistant" ? "assistant" : "user", content: cut(m?.content, 1500) }))
+        .filter((m: any) => m.content.trim());
+      if (!hist.length || hist[hist.length - 1].role !== "user") return json({ error: "Keine Frage" }, 400);
+      while (hist.length && hist[0].role !== "user") hist.shift();
+      hist[0].content = `Satz auf ${nat}: "${cut(body.native_text, 400)}"\nAuf ${fgn}: "${cut(body.foreign_text, 400)}"\n${body.explanation ? `Erklärung dazu: "${cut(body.explanation, 800)}"\n` : ""}\nMeine Frage: ${hist[0].content}`;
+      const amodel = Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5";
+      const ar = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({
+          model: amodel, max_tokens: 700,
+          system: `Du bist ein geduldiger, präziser Sprachlehrer für ${fgn}. Die lernende Person hat die Muttersprache ${nat} und stellt eine Rückfrage zu einem Satz.
+Antworte auf ${nat}, kurz und konkret (höchstens etwa 120 Wörter), ohne Einleitung und ohne Wiederholung der Frage.
+Beispiele auf ${fgn} immer mit Übersetzung. **fett** ist erlaubt, keine Überschriften, keine Tabellen, kein Markdown sonst.
+Ist der Satz oder die Erklärung fehlerhaft, sag es ehrlich und nenne die richtige Form.`,
+          messages: hist,
+        }),
+      });
+      const ad = await ar.json();
+      if (!ar.ok) return json({ error: ad?.error?.message || `Claude-Fehler ${ar.status}` }, 502);
+      const answer = (ad.content?.find((c: any) => c.type === "text")?.text ?? "").trim();
+      if (!answer) return json({ error: "Keine Antwort erhalten" }, 502);
+      return json({ result: { answer }, usage: ad.usage });
+    }
     if (mode === "lesson") {
       if (!topicById(body.topic_id)) return json({ error: "Unbekanntes Thema" }, 400);
       body.native_lang = String(body.native_lang || "de").slice(0, 8);

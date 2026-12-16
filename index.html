@@ -54,6 +54,7 @@ textarea{min-height:88px;resize:none;overflow:hidden;field-sizing:content}
 .btn:active{transform:scale(.98)}
 .btn.sec{background:var(--card);color:var(--ink);border-color:var(--line)}
 .btn.ghost{background:none;color:var(--mute);padding:6px 10px;min-height:38px;font-weight:500}
+.btn.askb{color:var(--y);padding-left:0}
 .btn.danger{background:var(--card);color:var(--bad);border-color:var(--line)}
 .btn.block{width:100%}
 .btn:disabled{opacity:.5;cursor:default}
@@ -86,7 +87,7 @@ textarea{min-height:88px;resize:none;overflow:hidden;field-sizing:content}
 .face .hint{margin-top:22px;font-size:13px;color:var(--mute)}
 .face .q{font-size:15px;color:var(--mute);margin-bottom:10px}
 .face .answer{font-family:var(--serif);font-size:27px;line-height:1.3;color:var(--y)}
-.face .expl{font-size:14px;color:var(--mute);margin-top:14px;line-height:1.45}
+.face .expl{font-size:14px;color:var(--mute);margin-top:14px;line-height:1.45;white-space:pre-line}
 .face .audio{margin-top:18px}
 .stage.out-schwer{animation:outL .32s var(--ease) forwards}
 .stage.out-mittel{animation:outU .32s var(--ease) forwards}
@@ -485,6 +486,77 @@ function autosize(root) {
 }
 function closeSheet() { stopAudio(); $("#sheet").innerHTML = ""; delete $("#sheet").dataset.locked; }
 
+// ---------- Rückfrage an die KI zu einem Satz und seiner Erklärung ----------
+const askBtn = (key) => `<button type="button" class="btn ghost askb" data-ask="${esc(key)}">Rückfrage stellen</button>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ask]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation(); openAsk(b.dataset.ask);
+}, true);
+function openAsk(key) {
+  let ctx, back = null;
+  const C = S.collect;
+  if (key === "draft") {
+    if (!C.draft) return;
+    ["dn:native_text", "df:foreign_text", "de:explanation"].forEach((p) => { const [i, f] = p.split(":"); if ($("#" + i)) C.draft[f] = $("#" + i).value; });
+    ctx = { native_text: C.draft.native_text, foreign_text: C.draft.foreign_text, explanation: C.draft.explanation };
+  } else {
+    const s = byId(key); if (!s) return;
+    ctx = { native_text: s.native_text, foreign_text: s.foreign_text, explanation: s.explanation };
+    if ($("#sheet [data-detail]")) back = () => openDetail(s.id);
+  }
+  const msgs = [];
+  const QUICK = ["Warum sagt man das so?", "Wie kann man es noch sagen?", "Erklär mir die Grammatik", "Wie spricht man das aus?"];
+  sheet(`<div>
+    <div class="row"><h2 class="grow">Rückfrage</h2><button class="btn ghost" id="akx">${back ? "Zurück" : "Schließen"}</button></div>
+    <div class="card"><div class="t" style="font-family:var(--serif);color:var(--y);font-size:19px">${esc(ctx.foreign_text)}</div>
+      <div class="small muted" style="margin-top:2px">${esc(ctx.native_text)}</div>
+      ${ctx.explanation ? `<div class="small" style="margin-top:8px;line-height:1.5">${esc(ctx.explanation)}</div>` : ""}</div>
+    <div id="aklog"></div>
+    <div class="chips" id="akq" style="margin:4px 0 10px">${QUICK.map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("")}</div>
+    <textarea id="akin" style="min-height:56px" placeholder="Was möchtest du dazu wissen?"></textarea>
+    <div style="height:10px"></div><button class="btn block" id="akgo">Fragen</button>
+    <p class="small muted" style="margin:8px 0 0">Antwortet die KI (Claude Haiku). Kostet pro Frage nur Bruchteile eines Cents.</p>
+  </div>`);
+  const log = $("#aklog"), go = $("#akgo"), inp = $("#akin");
+  const draw = () => {
+    log.innerHTML = msgs.map((m, i) => m.role === "user"
+      ? `<div class="card" style="background:var(--sunk);margin-bottom:8px"><b>${esc(m.content)}</b></div>`
+      : `<div class="card" style="margin-bottom:8px;line-height:1.55">${md(m.content)}
+          <div style="margin-top:10px"><button type="button" class="btn ghost" data-keep="${i}">${m.kept ? "Zur Erklärung hinzugefügt ✓" : "Zur Erklärung hinzufügen"}</button></div></div>`).join("");
+    $$("[data-keep]", log).forEach((b) => b.onclick = () => keep(+b.dataset.keep));
+    log.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  const keep = async (i) => {
+    const m = msgs[i]; if (m.kept) return;
+    const add = m.content.replace(/\*\*(.+?)\*\*/g, "$1").trim();
+    try {
+      if (key === "draft") {
+        C.draft.explanation = [C.draft.explanation, add].filter(Boolean).join("\n\n");
+        if ($("#de")) $("#de").value = C.draft.explanation;
+      } else {
+        const s = byId(key), explanation = [s.explanation, add].filter(Boolean).join("\n\n");
+        const { data, error } = await sb.from("sentences").update({ explanation }).eq("id", key).select("*").single();
+        if (error) throw error;
+        Object.assign(s, data); saveSnap();
+      }
+      m.kept = true; draw(); flash("Zur Erklärung hinzugefügt.");
+    } catch (e) { fail(e); }
+  };
+  const ask = async (q) => {
+    q = q.trim(); if (!q || go.disabled) return;
+    msgs.push({ role: "user", content: q }); inp.value = ""; draw();
+    go.disabled = true; go.innerHTML = '<span class="spin"></span> Einen Moment …';
+    try {
+      const r = await ai({ mode: "ask", ...ctx, messages: msgs.map(({ role, content }) => ({ role, content })) });
+      msgs.push({ role: "assistant", content: r.answer });
+    } catch (e) { msgs.pop(); inp.value = q; fail(e); }
+    go.disabled = false; go.textContent = "Fragen"; draw();
+  };
+  go.onclick = () => ask(inp.value);
+  $$("#akq .chip").forEach((c) => c.onclick = () => ask(c.textContent));
+  $("#akx").onclick = () => { if (back) back(); else { closeSheet(); if (S.tab === "lernen" || S.tab === "sammlung") render(); } };
+}
+
 // ---------- Anmeldung (wie Portal und Module: Link oder Code per E-Mail) ----------
 function renderLogin(main) {
   main.innerHTML = `<div class="view">
@@ -573,6 +645,7 @@ function renderCollect(main) {
       <label class="f">${esc(nat)}</label><input type="text" id="dn" value="${esc(C.draft.native_text)}">
       <label class="f">${esc(fgn)}</label><textarea id="df" class="big" style="min-height:64px">${esc(C.draft.foreign_text)}</textarea>
       <label class="f">So sagt man das</label><textarea id="de" style="min-height:60px" placeholder="(kein Hinweis)">${esc(C.draft.explanation)}</textarea>
+      <div style="margin-top:6px">${askBtn("draft")}</div>
       <div class="row"><div class="grow"><label class="f">Thema</label><input type="text" id="dc" value="${esc(C.draft.category)}" list="catlist"></div>
       <div class="grow"><label class="f">Unterthema</label><input type="text" id="dsc" value="${esc(C.draft.subcategory || "")}"></div></div>${catlist}
       <div style="height:14px"></div>
@@ -927,7 +1000,7 @@ function renderSession(main, sel) {
       ${list.slice(0, ses.dialogIndex).map((s) => `<div class="bubble ${s._speaker === "B" ? "B" : ""}" style="animation:none"><div class="fg">${esc(s.foreign_text)}</div><div class="tr">${esc(s.native_text)}</div></div>`).join("")}
       <div class="bubble cur ${cur._speaker === "B" ? "B" : ""}" id="curb">
         <div class="${fw ? "" : "fg"}" style="font-weight:${fw ? 600 : 400}">${esc(fw ? cur.native_text : cur.foreign_text)}</div>
-        ${L.revealed ? `<div class="${fw ? "fg" : ""}" style="color:var(--y);margin-top:4px">${esc(fw ? cur.foreign_text : cur.native_text)}</div>${cur.explanation ? `<div class="small muted" style="margin-top:4px">${esc(cur.explanation)}</div>` : ""}<div data-audio-slot="${cur.id}" style="margin-top:8px">${audioBtn(cur)}</div>` : `<div class="small muted" style="margin-top:4px">Tippen zum Aufdecken</div>`}
+        ${L.revealed ? `<div class="${fw ? "fg" : ""}" style="color:var(--y);margin-top:4px">${esc(fw ? cur.foreign_text : cur.native_text)}</div>${cur.explanation ? `<div class="small muted" style="margin-top:4px">${esc(cur.explanation)}</div>` : ""}<div data-audio-slot="${cur.id}" style="margin-top:8px">${audioBtn(cur)}</div><div style="margin-top:4px">${askBtn(cur.id)}</div>` : `<div class="small muted" style="margin-top:4px">Tippen zum Aufdecken</div>`}
       </div>
     </div>
     ${controls(list.length, true)}`;
@@ -950,7 +1023,7 @@ function renderSession(main, sel) {
         ${!fw ? `<div data-audio-slot="${s.id}" style="margin-top:14px">${audioBtn(s)}</div>` : ""}
         <div class="hint">${L.card.note ? esc(L.card.note) : "Tippen zum Umdrehen"}</div></div>
       <div class="face back"><div class="meta">${meta}</div><div class="q">${esc(q)}</div><div class="answer">${esc(a)}</div>
-        ${s.explanation ? `<div class="expl">${esc(s.explanation)}</div>` : ""}<div data-audio-slot="${s.id}">${audioBtn(s)}</div></div>
+        ${s.explanation ? `<div class="expl">${esc(s.explanation)}</div>` : ""}<div data-audio-slot="${s.id}">${audioBtn(s)}</div><div style="margin-top:6px">${askBtn(s.id)}</div></div>
     </div></div>
     ${controls(list.length, false)}`;
     L.enter = false;
@@ -1114,6 +1187,7 @@ function openDetail(id) {
         : s.audio_status === "in_arbeit" ? `<span class="muted small">Audio wird erstellt …</span>` : `<button class="btn sec" id="xg">Audio erstellen</button>`}</div>
       ${s.audio_status === "fehler" ? `<p class="small" style="color:var(--bad);margin:6px 0 0">${esc(s.audio_error)}</p>` : ""}
       <label class="f">Erklärung</label><textarea id="xe" style="min-height:56px">${esc(s.explanation)}</textarea>
+      <div style="margin-top:6px">${askBtn(s.id)}</div>
       <div class="row"><div class="grow"><label class="f">Thema</label><input type="text" id="xk" value="${esc(s.category)}"></div><div class="grow"><label class="f">Unterthema</label><input type="text" id="xu" value="${esc(s.subcategory)}"></div></div>
       <div class="row"><div class="grow"><label class="f">Status</label><select id="xs">${opt("lernbereit", s.status, "Lernbereit")}${opt("gelernt", s.status, "Gelernt (seltener)")}${opt("pruefen", s.status, "Pausiert")}</select></div>
       <div class="grow"><label class="f">Lernrichtung</label><select id="xd">${opt("both", s.learn_direction, "Beide")}${opt("native_to_foreign", s.learn_direction, `Nur ${lname(S.native)} → ${lname(S.foreign)}`)}${opt("foreign_to_native", s.learn_direction, `Nur ${lname(S.foreign)} → ${lname(S.native)}`)}</select></div></div>
